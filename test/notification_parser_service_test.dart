@@ -70,10 +70,12 @@ void main() {
       expect(result.isIncome, isTrue);
     });
 
-    test('收入：退款到账 判定为收入', () {
+    test('退款到账通知完全忽略', () {
+      // WHY: v3.4.4 起退款通知一律丢弃（不弹窗、不记账），
+      // 原「退款到账判定为收入」的用例随行为调整而更新
       final result = NotificationParserService.parse(
           '退款到账 8.90元', 'com.eg.android.AlipayGphone');
-      expect(result!.isIncome, isTrue);
+      expect(result, isNull);
     });
   });
 
