@@ -39,6 +39,42 @@ String formatMoney(Decimal value) {
   return value.toStringAsFixed(2);
 }
 
+/// 求值金额加减表达式
+///
+/// WHY: 记账键盘支持 "50+30-20" 这类连续加减，求值必须走 Decimal 保证精度；
+/// 抽离为纯函数便于单测，也避免表达式逻辑散落在页面私有方法中。
+/// 按 +/- 前瞻分割后，每个 token 自带符号（如 "-25.5"），统一累加即可；
+/// 若再按 `startsWith('-')` 执行减法，负号会被算两次导致减法越算越大
+/// （v3.4.3 用户反馈「自带键盘减法错误」）。
+///
+/// @param expression 形如 "100-25.5+10" 的金额表达式
+/// @return 整数结果不带小数位（如 "80"），小数结果保留两位（如 "74.50"）；
+///         解析失败时返回原表达式
+String evaluateAmountExpression(String expression) {
+  try {
+    final List<String> tokens = expression.split(RegExp(r'(?=[+-])'));
+    Decimal result = Decimal.zero;
+    bool first = true;
+    for (final String token in tokens) {
+      // 空串与孤立运算符（如用户刚按下 "100-" 时的尾部减号）直接跳过
+      if (token.isEmpty || token == '+' || token == '-') continue;
+      final Decimal? value = Decimal.tryParse(token);
+      // 解析失败说明用户输入了非法片段，原样返回避免展示错误金额
+      if (value == null) return expression;
+      result = first ? value : result + value;
+      first = false;
+    }
+    // 全是运算符时无法求值，原样返回
+    if (first) return expression;
+    // WHY: 整数时不显示小数点，提升可读性
+    return result == result.round()
+        ? result.round().toString()
+        : result.toStringAsFixed(2);
+  } catch (_) {
+    return expression;
+  }
+}
+
 /// Hive 类型适配器：Decimal ↔ String
 ///
 /// WHY: Hive 默认不识别 Decimal，注册后 writer.write(decimal) 会自动调用此适配器。

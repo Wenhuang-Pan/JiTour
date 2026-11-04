@@ -7,6 +7,7 @@ import '../models/category.dart';
 import '../services/database_service.dart';
 import '../services/category_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 
 /// 回收站页面：展示已软删除的交易，支持恢复与永久删除
@@ -312,12 +313,19 @@ class RecycleBinScreen extends StatelessWidget {
               final restored =
                   await DatabaseService.restoreTransaction(transaction.id);
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(restored ? '已恢复，余额已同步更新' : '恢复失败，交易不存在'),
+                if (restored) {
+                  AppSnack.success(
+                    context,
+                    '已恢复，余额已同步更新',
                     duration: const Duration(seconds: 2),
-                  ),
-                );
+                  );
+                } else {
+                  AppSnack.error(
+                    context,
+                    '恢复失败，交易不存在',
+                    duration: const Duration(seconds: 2),
+                  );
+                }
               }
             },
             style: TextButton.styleFrom(
@@ -350,11 +358,10 @@ class RecycleBinScreen extends StatelessWidget {
               Navigator.pop(dialogContext);
               await DatabaseService.permanentDeleteTransaction(transaction.id);
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('已永久删除'),
-                    duration: Duration(seconds: 2),
-                  ),
+                AppSnack.success(
+                  context,
+                  '已永久删除',
+                  duration: const Duration(seconds: 2),
                 );
               }
             },

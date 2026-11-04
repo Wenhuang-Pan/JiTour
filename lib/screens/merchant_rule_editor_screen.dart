@@ -3,6 +3,7 @@ import '../models/category.dart';
 import '../services/category_inference_service.dart';
 import '../services/category_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 /// 日志统一前缀，与 CategoryInferenceService 保持一致，便于控制台过滤
 const String _logTag = '[MerchantRule]';
@@ -389,22 +390,20 @@ class _MerchantRuleEditorScreenState extends State<MerchantRuleEditorScreen> {
       debugPrint('$_logTag _confirmDelete 删除成功，开始刷新列表');
       await _loadData();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已删除'),
-          duration: Duration(seconds: 1),
-        ),
+      AppSnack.success(
+        context,
+        '已删除',
+        duration: const Duration(seconds: 1),
       );
     } catch (e) {
       // WHY: 删除失败需给出友好提示，禁止静默失败。
       debugPrint(
           '$_logTag _confirmDelete 删除失败: merchant="$merchant", error=$e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('删除失败，请重试'),
-          duration: Duration(seconds: 2),
-        ),
+      AppSnack.error(
+        context,
+        '删除失败，请重试',
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -552,21 +551,19 @@ class _EditRuleSheetState extends State<_EditRuleSheet> {
     final String merchant = _merchantController.text.trim();
     if (merchant.isEmpty) {
       debugPrint('$_logTag _submit 校验失败: 商户名为空');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请输入商户名'),
-          duration: Duration(seconds: 1),
-        ),
+      AppSnack.info(
+        context,
+        '请输入商户名',
+        duration: const Duration(seconds: 1),
       );
       return;
     }
     if (_selectedCategory == null || _selectedCategory!.isEmpty) {
       debugPrint('$_logTag _submit 校验失败: 未选择分类, merchant="$merchant"');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('请选择分类'),
-          duration: Duration(seconds: 1),
-        ),
+      AppSnack.info(
+        context,
+        '请选择分类',
+        duration: const Duration(seconds: 1),
       );
       return;
     }
@@ -578,22 +575,20 @@ class _EditRuleSheetState extends State<_EditRuleSheet> {
       widget.onSaved();
       if (!mounted) return;
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.isAdd ? '已添加' : '已保存'),
-          duration: const Duration(seconds: 1),
-        ),
+      AppSnack.success(
+        context,
+        widget.isAdd ? '已添加' : '已保存',
+        duration: const Duration(seconds: 1),
       );
     } catch (e) {
       // WHY: 保存失败是关键节点，记录商户名、分类、错误信息三要素，便于排查
       debugPrint(
           '$_logTag _submit 保存失败: merchant="$merchant", category="$_selectedCategory", isAdd=${widget.isAdd}, error=$e');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('保存失败，请重试'),
-          duration: Duration(seconds: 2),
-        ),
+      AppSnack.error(
+        context,
+        '保存失败，请重试',
+        duration: const Duration(seconds: 2),
       );
     }
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/ai_config_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 /// AI 助手配置弹窗
 ///
@@ -164,9 +165,7 @@ class _AiConfigDialogState extends State<AiConfigDialog> {
   ///
   /// @param message 提示文案
   void _showTip(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    AppSnack.error(context, message);
   }
 
   /// 清除已保存的 API Key

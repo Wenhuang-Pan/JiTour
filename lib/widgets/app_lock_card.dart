@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/app_lock_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 /// 设置页「应用锁」开关卡片
 ///
@@ -29,11 +30,10 @@ class _AppLockCardState extends State<AppLockCard> {
     // 否则开启后用户可能永远无法通过验证，导致无法进入应用
     if (value && !await AppLockService.canAuthenticate()) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('设备不支持生物识别，请先在系统中设置锁屏密码或录入指纹'),
-          duration: Duration(seconds: 3),
-        ),
+      AppSnack.error(
+        context,
+        '设备不支持生物识别，请先在系统中设置锁屏密码或录入指纹',
+        duration: const Duration(seconds: 3),
       );
       return;
     }
@@ -51,20 +51,18 @@ class _AppLockCardState extends State<AppLockCard> {
         _enabled = value;
         _busy = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(value ? '应用锁已开启' : '应用锁已关闭'),
-          duration: const Duration(seconds: 2),
-        ),
+      AppSnack.success(
+        context,
+        value ? '应用锁已开启' : '应用锁已关闭',
+        duration: const Duration(seconds: 2),
       );
     } else {
       // WHY: 验证未通过时开关保持原状，仅提示，不改变持久化状态
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('验证未通过，操作已取消'),
-          duration: Duration(seconds: 2),
-        ),
+      AppSnack.error(
+        context,
+        '验证未通过，操作已取消',
+        duration: const Duration(seconds: 2),
       );
     }
   }

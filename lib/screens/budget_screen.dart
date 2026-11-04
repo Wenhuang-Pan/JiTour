@@ -9,6 +9,7 @@ import '../models/savings_goal.dart';
 import '../services/database_service.dart';
 import '../services/savings_goal_service.dart';
 import '../services/account_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import '../services/category_service.dart';
 import '../utils/uuid_util.dart';
@@ -1193,9 +1194,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
             onPressed: () async {
               final amount = Decimal.tryParse(controller.text) ?? Decimal.zero;
               if (amount <= Decimal.zero) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入有效的金额')),
-                );
+                AppSnack.error(context, '请输入有效的金额');
                 return;
               }
 
@@ -1317,9 +1316,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
             onPressed: () async {
               final amount = Decimal.tryParse(controller.text) ?? Decimal.zero;
               if (amount <= Decimal.zero) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入有效的金额')),
-                );
+                AppSnack.error(context, '请输入有效的金额');
                 return;
               }
 
@@ -2100,9 +2097,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                               amountController.text =
                                   accountBalance.toStringAsFixed(2);
                             } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('账户余额为0')),
-                              );
+                              AppSnack.info(context, '账户余额为0');
                             }
                           },
                           style: ElevatedButton.styleFrom(
@@ -2156,9 +2151,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                               Decimal.tryParse(amountController.text) ??
                                   Decimal.zero;
                           if (amount <= Decimal.zero) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('请输入有效的金额')),
-                            );
+                            AppSnack.error(context, '请输入有效的金额');
                             return;
                           }
 
@@ -2168,9 +2161,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                                 AccountService.getAccountById(goal.accountId!);
                             if (account != null) {
                               if (account.currentBalance < amount) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('账户余额不足')),
-                                );
+                                AppSnack.error(context, '账户余额不足');
                                 return;
                               }
                               await AccountService.updateAccountBalance(
@@ -2183,13 +2174,8 @@ class _BudgetScreenState extends State<BudgetScreen> {
                           if (context.mounted) {
                             Navigator.pop(context);
                             setState(() {});
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content:
-                                    Text('成功存入 ¥${amount.toStringAsFixed(2)}'),
-                                backgroundColor: AppTheme.successColor,
-                              ),
-                            );
+                            AppSnack.success(
+                                context, '成功存入 ¥${amount.toStringAsFixed(2)}');
                           }
                         },
                         style: ElevatedButton.styleFrom(
@@ -2266,16 +2252,12 @@ class _BudgetScreenState extends State<BudgetScreen> {
               final amount =
                   Decimal.tryParse(amountController.text) ?? Decimal.zero;
               if (amount <= Decimal.zero) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入有效的金额')),
-                );
+                AppSnack.error(context, '请输入有效的金额');
                 return;
               }
 
               if (amount > goal.currentAmount) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('提取金额不能超过当前余额')),
-                );
+                AppSnack.error(context, '提取金额不能超过当前余额');
                 return;
               }
 
@@ -2356,12 +2338,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
               if (!context.mounted) return;
               Navigator.pop(context);
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('已删除储蓄目标 "${goal.name}"'),
-                  backgroundColor: AppTheme.successColor,
-                ),
-              );
+              AppSnack.success(context, '已删除储蓄目标 "${goal.name}"');
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.errorColor,
@@ -2620,16 +2597,12 @@ class _BudgetScreenState extends State<BudgetScreen> {
                         final amount = Decimal.tryParse(amountController.text);
 
                         if (name.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('请输入目标名称')),
-                          );
+                          AppSnack.error(context, '请输入目标名称');
                           return;
                         }
 
                         if (amount == null || amount <= Decimal.zero) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('请输入有效的目标金额')),
-                          );
+                          AppSnack.error(context, '请输入有效的目标金额');
                           return;
                         }
 
@@ -2648,12 +2621,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
                         if (context.mounted) {
                           Navigator.pop(context);
                           setState(() {});
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('目标创建成功'),
-                              backgroundColor: AppTheme.successColor,
-                            ),
-                          );
+                          AppSnack.success(context, '目标创建成功');
                         }
                       },
                       style: ElevatedButton.styleFrom(

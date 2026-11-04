@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/location_service.dart';
+import '../utils/app_snack.dart';
 
 /// 位置选择器模态框
 class LocationPickerModal extends StatefulWidget {
@@ -76,9 +77,7 @@ class _LocationPickerModalState extends State<LocationPickerModal> {
       setState(() {
         _isLoadingCurrent = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('无法获取当前位置')),
-      );
+      AppSnack.error(context, '无法获取当前位置');
     }
   }
 

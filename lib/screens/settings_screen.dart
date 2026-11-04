@@ -9,6 +9,7 @@ import '../services/ai_config_service.dart';
 import '../services/update_service.dart';
 import '../services/database_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../widgets/update_checker.dart';
 import '../widgets/app_lock_card.dart';
 import '../widgets/ai_config_dialog.dart';
@@ -458,11 +459,10 @@ class SettingsScreen extends StatelessWidget {
                         Navigator.pop(context);
 
                         // 显示成功提示
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('数据已清除'),
-                            duration: Duration(seconds: 2),
-                          ),
+                        AppSnack.success(
+                          context,
+                          '数据已清除',
+                          duration: const Duration(seconds: 2),
                         );
                       },
                       style: TextButton.styleFrom(
@@ -652,11 +652,10 @@ class SettingsScreen extends StatelessWidget {
     if (updateInfo != null) {
       UpdateCheckerWidget.showUpdateDialog(context, updateInfo);
     } else {
-      scaffoldMessenger.showSnackBar(
-        const SnackBar(
-          content: Text('当前已是最新版本'),
-          duration: Duration(seconds: 2),
-        ),
+      AppSnack.showOn(
+        scaffoldMessenger,
+        '当前已是最新版本',
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -836,13 +835,11 @@ class SettingsScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final bool? saved = await AiConfigDialog.show(context);
     if (saved != true || !context.mounted) return;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          '已保存 · ${AiConfigService.getProvider().name} · '
-          '${AiConfigService.getModel()}',
-        ),
-      ),
+    AppSnack.showOn(
+      messenger,
+      '已保存 · ${AiConfigService.getProvider().name} · '
+      '${AiConfigService.getModel()}',
+      type: AppSnackType.success,
     );
     (context as Element).markNeedsBuild();
   }

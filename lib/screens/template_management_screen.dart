@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../models/transaction_template.dart';
 import '../models/tag.dart';
 import '../services/database_service.dart';
@@ -222,9 +223,7 @@ class _TemplateManagementScreenState extends State<TemplateManagementScreen> {
     if (confirmed != true) return;
     await TemplateService.deleteTemplate(template.id);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已删除模板"${template.name}"')),
-    );
+    AppSnack.success(context, '已删除模板"${template.name}"');
   }
 
   /// 打开模板编辑器（新建或编辑）
@@ -237,9 +236,7 @@ class _TemplateManagementScreenState extends State<TemplateManagementScreen> {
       builder: (_) => _TemplateEditorSheet(template: template),
     );
     if (saved == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(template == null ? '模板已创建' : '模板已更新')),
-      );
+      AppSnack.success(context, template == null ? '模板已创建' : '模板已更新');
     }
   }
 
@@ -612,8 +609,6 @@ class _TemplateEditorSheetState extends State<_TemplateEditorSheet> {
 
   /// 展示错误提示
   void _showTopLevelError(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    AppSnack.error(context, message);
   }
 }

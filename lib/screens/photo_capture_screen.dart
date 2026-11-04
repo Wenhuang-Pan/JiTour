@@ -11,6 +11,7 @@ import '../models/account.dart';
 import '../services/database_service.dart';
 import '../services/category_service.dart';
 import '../services/account_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import '../utils/uuid_util.dart';
 
@@ -165,12 +166,10 @@ class _PhotoCaptureScreenState extends State<PhotoCaptureScreen> {
 
       if (recognizedString.trim().isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('未识别到文字，请拍摄更清晰的小票或手动输入'),
-              backgroundColor: AppTheme.warningColor,
-              duration: Duration(seconds: 2),
-            ),
+          AppSnack.info(
+            context,
+            '未识别到文字，请拍摄更清晰的小票或手动输入',
+            duration: const Duration(seconds: 2),
           );
         }
         return;
@@ -188,12 +187,10 @@ class _PhotoCaptureScreenState extends State<PhotoCaptureScreen> {
     } catch (e) {
       debugPrint('OCR识别失败: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('图片识别失败，请手动输入小票内容'),
-            backgroundColor: AppTheme.errorColor,
-            duration: Duration(seconds: 2),
-          ),
+        AppSnack.error(
+          context,
+          '图片识别失败，请手动输入小票内容',
+          duration: const Duration(seconds: 2),
         );
       }
     } finally {
@@ -256,9 +253,7 @@ class _PhotoCaptureScreenState extends State<PhotoCaptureScreen> {
   Future<void> _saveTransaction() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedCategory == null || _selectedAccount == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请选择分类和账户')),
-      );
+      AppSnack.info(context, '请选择分类和账户');
       return;
     }
 
@@ -284,20 +279,17 @@ class _PhotoCaptureScreenState extends State<PhotoCaptureScreen> {
       await DatabaseService.transactions.add(transaction);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('记账成功'),
-            duration: Duration(milliseconds: 800),
-          ),
+        AppSnack.success(
+          context,
+          '记账成功',
+          duration: const Duration(milliseconds: 800),
         );
         // 直接返回主页，弹出所有路由直到第一个
         Navigator.of(context).popUntil((route) => route.isFirst);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('保存失败，请重试')),
-        );
+        AppSnack.error(context, '保存失败，请重试');
       }
     } finally {
       setState(() {
@@ -716,19 +708,14 @@ class _PhotoCaptureScreenState extends State<PhotoCaptureScreen> {
       }
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          extractedAmount.isNotEmpty
-              ? '已提取金额 ¥$extractedAmount${_extractedItem.isNotEmpty ? ' 和备注 "$_extractedItem"' : ''}${matchedCategory.isNotEmpty ? '，分类：$matchedCategory' : ''}'
-              : '未识别到金额，请手动输入或检查OCR文本',
-        ),
-        backgroundColor: extractedAmount.isNotEmpty
-            ? AppTheme.successColor
-            : AppTheme.warningColor,
-        duration: const Duration(seconds: 3),
-      ),
-    );
+    if (extractedAmount.isNotEmpty) {
+      AppSnack.success(
+        context,
+        '已提取金额 ¥$extractedAmount${_extractedItem.isNotEmpty ? ' 和备注 "$_extractedItem"' : ''}${matchedCategory.isNotEmpty ? '，分类：$matchedCategory' : ''}',
+      );
+    } else {
+      AppSnack.info(context, '未识别到金额，请手动输入或检查OCR文本');
+    }
   }
 
   /// 构建图片选择区域

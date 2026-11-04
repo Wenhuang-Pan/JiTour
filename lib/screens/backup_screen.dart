@@ -6,6 +6,8 @@ import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import '../theme/app_theme.dart';
 import '../services/backup_service.dart';
+import '../services/file_save_service.dart';
+import '../utils/app_snack.dart';
 import 'backup_settings_screen.dart';
 import 'webdav_backup_screen.dart';
 
@@ -547,6 +549,8 @@ class _BackupScreenState extends State<BackupScreen> {
                   onSelected: (value) {
                     if (value == 'share') {
                       _shareBackup(File(file.path));
+                    } else if (value == 'save') {
+                      _saveBackupToLocal(File(file.path));
                     } else if (value == 'restore') {
                       _showRestoreDialog(File(file.path));
                     } else if (value == 'delete') {
@@ -562,6 +566,17 @@ class _BackupScreenState extends State<BackupScreen> {
                               size: 20, color: AppTheme.primaryColor),
                           SizedBox(width: AppTheme.spaceSmall),
                           Text('分享'),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'save',
+                      child: Row(
+                        children: [
+                          Icon(Icons.save_alt_rounded,
+                              size: 20, color: AppTheme.primaryColor),
+                          SizedBox(width: AppTheme.spaceSmall),
+                          Text('保存到本地'),
                         ],
                       ),
                     ),
@@ -671,31 +686,13 @@ class _BackupScreenState extends State<BackupScreen> {
       await _loadBackupFiles();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('备份创建成功！'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.success(context, '备份创建成功！');
       }
     } catch (e) {
       // WHY: 异常分支同样在 await 之后，pop 前须校验 mounted
       if (mounted) Navigator.pop(context);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('备份创建失败: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.error(context, '备份创建失败: $e');
       }
     }
   }
@@ -716,16 +713,7 @@ class _BackupScreenState extends State<BackupScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('选择文件失败: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.error(context, '选择文件失败: $e');
       }
     }
   }
@@ -811,45 +799,18 @@ class _BackupScreenState extends State<BackupScreen> {
 
       if (success) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('数据恢复成功！'),
-              backgroundColor: AppTheme.successColor,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-              ),
-            ),
-          );
+          AppSnack.success(context, '数据恢复成功！');
         }
       } else {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('数据恢复失败：文件格式错误'),
-              backgroundColor: AppTheme.errorColor,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-              ),
-            ),
-          );
+          AppSnack.error(context, '数据恢复失败：文件格式错误');
         }
       }
     } catch (e) {
       // WHY: 异常分支同样在 await 之后，pop 前须校验 mounted
       if (mounted) Navigator.pop(context);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('数据恢复失败: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.error(context, '数据恢复失败: $e');
       }
     }
   }
@@ -898,17 +859,7 @@ class _BackupScreenState extends State<BackupScreen> {
               if (success) {
                 await _loadBackupFiles();
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: const Text('备份已删除'),
-                      backgroundColor: AppTheme.neutral600,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppTheme.radiusMedium),
-                      ),
-                    ),
-                  );
+                  AppSnack.info(context, '备份已删除');
                 }
               }
             },
@@ -926,6 +877,9 @@ class _BackupScreenState extends State<BackupScreen> {
     );
   }
 
+  /// 通过系统分享面板分享备份文件（可选择微信等应用）
+  ///
+  /// @param file 待分享的应用内备份文件
   Future<void> _shareBackup(File file) async {
     try {
       await Share.shareXFiles(
@@ -933,18 +887,48 @@ class _BackupScreenState extends State<BackupScreen> {
         subject: '记途数据备份',
       );
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('分享失败: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
-      }
+      if (!mounted) return;
+      _showSnack('分享失败: $e', isError: true);
     }
+  }
+
+  /// 把备份文件另存到用户选择的本地位置
+  ///
+  /// WHY: 备份默认只存放在应用私有目录，卸载应用会一起丢失；
+  /// 提供「保存到本地」让用户把 JSON 备份另存到公共目录/网盘同步目录
+  ///
+  /// @param file 待另存的应用内备份文件
+  Future<void> _saveBackupToLocal(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      // WHY: file.uri 取文件名可避免额外引入 path 包
+      final fileName = file.uri.pathSegments.last;
+      final savedPath = await FileSaveService.saveBytes(
+        bytes,
+        fileName,
+        dialogTitle: '保存备份文件',
+        allowedExtensions: ['json'],
+      );
+      if (!mounted) return;
+      if (savedPath != null) {
+        _showSnack('备份已保存到：$savedPath', isError: false);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('保存备份失败: $e');
+    }
+  }
+
+  /// 统一展示操作结果提示
+  ///
+  /// @param message 提示文案
+  /// @param isError 是否错误提示（红色背景，默认 true）
+  void _showSnack(String message, {bool isError = true}) {
+    AppSnack.showOn(
+      ScaffoldMessenger.of(context),
+      message,
+      type: isError ? AppSnackType.error : AppSnackType.success,
+    );
   }
 }

@@ -5,6 +5,7 @@ import '../services/category_service.dart';
 import '../services/database_service.dart';
 import '../utils/icon_library.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 class CategoryManagementScreen extends StatefulWidget {
   const CategoryManagementScreen({super.key});
@@ -979,9 +980,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
     final name = _nameController.text.trim();
 
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入分类名称')),
-      );
+      AppSnack.error(context, '请输入分类名称');
       return;
     }
 
@@ -990,9 +989,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
       widget.isIncome,
       excludeId: widget.existingCategory?.id,
     )) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该分类已存在')),
-      );
+      AppSnack.error(context, '该分类已存在');
       return;
     }
 

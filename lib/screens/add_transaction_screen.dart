@@ -12,6 +12,8 @@ import '../services/account_service.dart';
 import '../services/tag_service.dart';
 import '../services/template_service.dart';
 import '../models/transaction_template.dart';
+import '../utils/app_snack.dart';
+import '../utils/decimal_util.dart';
 import '../utils/icon_library.dart';
 import '../utils/uuid_util.dart';
 import '../widgets/numpad.dart';
@@ -761,9 +763,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void _showTemplatePicker() {
     final templates = TemplateService.getAllTemplates();
     if (templates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('暂无模板，可先在表单填写后点击"存为模板"')),
-      );
+      AppSnack.info(context, '暂无模板，可先在表单填写后点击"存为模板"');
       return;
     }
     showModalBottomSheet(
@@ -901,9 +901,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         if (tag != null && tag.isActive) _selectedTags.add(tag);
       }
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已填充模板"${template.name}"')),
-    );
+    AppSnack.success(context, '已填充模板"${template.name}"');
   }
 
   /// 将当前表单内容存为模板
@@ -911,15 +909,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   /// WHY: 金额非 0 时一并存入，0 金额视为不预填，使用时手动输入
   Future<void> _saveCurrentAsTemplate() async {
     if (_selectedCategory == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先选择分类')),
-      );
+      AppSnack.info(context, '请先选择分类');
       return;
     }
     if (_selectedAccount == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请先选择账户')),
-      );
+      AppSnack.info(context, '请先选择账户');
       return;
     }
 
@@ -972,14 +966,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         tagIds: _selectedTags.map((t) => t.id).toList(),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已保存模板"${template.name}"')),
-      );
+      AppSnack.success(context, '已保存模板"${template.name}"');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      AppSnack.error(context, e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -1031,6 +1021,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         // 不允许连续两个运算符，且不能以运算符开头
         if (_amountText.isEmpty ||
             _amountText == '0' ||
+            _amountText == '0.0' ||
             _amountText.endsWith('+') ||
             _amountText.endsWith('-') ||
             _amountText.endsWith('.')) {
@@ -1535,34 +1526,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   /// @param expression 金额表达式字符串
   /// @return String 格式化后的结果字符串；无法解析时返回原表达式
   String _evaluateExpression(String expression) {
-    try {
-      // WHY: 使用正则按 +/- 分割，再按顺序累加，避免引入 eval 类库
-      final tokens = expression.split(RegExp(r'(?=[+-])'));
-      Decimal result = Decimal.zero;
-      bool first = true;
-      for (final token in tokens) {
-        if (token.isEmpty) continue;
-        if (token == '+' || token == '-') continue;
-        final value = Decimal.tryParse(token);
-        if (value == null) return expression; // 解析失败，返回原文本
-        if (first) {
-          result = value;
-          first = false;
-        } else if (token.startsWith('+')) {
-          result += value;
-        } else if (token.startsWith('-')) {
-          result -= value;
-        } else {
-          result += value;
-        }
-      }
-      // WHY: 整数时不显示小数点，提升可读性
-      return result == result.round()
-          ? result.round().toString()
-          : result.toStringAsFixed(2);
-    } catch (_) {
-      return expression;
-    }
+    // WHY: 求值逻辑收敛到 [evaluateAmountExpression]，便于纯逻辑单测
+    return evaluateAmountExpression(expression);
   }
 
   /// 获取最终金额数值（解析表达式）

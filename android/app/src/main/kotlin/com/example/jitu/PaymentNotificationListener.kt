@@ -83,6 +83,10 @@ class PaymentNotificationListener : NotificationListenerService() {
             }
         }
 
+        // WHY: v3.4.4 用户要求退款完全忽略——不弹窗也不记账；
+        // 退款成功/退款中/退款失败一律在此丢弃
+        if (AutoAccountingPlugin.isRefund(combined)) return
+
         // 只有包含支付关键词才推送，降低误报率
         // WHY: 时间复杂度 O(k)，k 为关键词数量（常量级）
         val shouldTrigger = paymentKeywords.any { combined.contains(it) }

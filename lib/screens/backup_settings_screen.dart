@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../theme/app_theme.dart';
 import '../services/auto_backup_service.dart';
+import '../utils/app_snack.dart';
 
 class BackupSettingsScreen extends StatefulWidget {
   const BackupSettingsScreen({super.key});
@@ -44,13 +45,9 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     setState(() => _autoBackupEnabled = value);
 
     if (value) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('自动备份已开启')),
-      );
+      AppSnack.info(context, '自动备份已开启');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('自动备份已关闭')),
-      );
+      AppSnack.info(context, '自动备份已关闭');
     }
   }
 
@@ -60,9 +57,7 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     if (!mounted) return;
     setState(() => _backupFrequency = days);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('备份频率已设置为${_getFrequencyText(days)}')),
-    );
+    AppSnack.success(context, '备份频率已设置为${_getFrequencyText(days)}');
   }
 
   Future<void> _backupNow() async {
@@ -74,14 +69,10 @@ class _BackupSettingsScreenState extends State<BackupSettingsScreen> {
     setState(() => _isLoading = false);
 
     if (path != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('备份成功！可在备份管理页查看')),
-      );
+      AppSnack.success(context, '备份成功！可在备份管理页查看');
       await _loadSettings();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('备份失败')),
-      );
+      AppSnack.error(context, '备份失败');
     }
   }
 

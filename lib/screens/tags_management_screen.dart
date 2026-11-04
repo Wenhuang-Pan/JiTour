@@ -5,6 +5,7 @@ import '../models/tag.dart';
 import '../models/transaction.dart';
 import '../services/tag_service.dart';
 import '../services/database_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 
 class TagsManagementScreen extends StatefulWidget {
@@ -423,9 +424,7 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
                 onPressed: () async {
                   final name = nameController.text.trim();
                   if (name.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('请输入标签名称')),
-                    );
+                    AppSnack.error(context, '请输入标签名称');
                     return;
                   }
 
@@ -439,21 +438,11 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
                     if (!context.mounted) return;
                     Navigator.pop(context);
                     setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('标签添加成功'),
-                        backgroundColor: AppTheme.successColor,
-                      ),
-                    );
+                    AppSnack.success(context, '标签添加成功');
                   } catch (e) {
                     // WHY: await 之后组件可能已被销毁，使用 context 前须校验 mounted
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('添加失败: $e'),
-                        backgroundColor: AppTheme.errorColor,
-                      ),
-                    );
+                    AppSnack.error(context, '添加失败: $e');
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -620,9 +609,7 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
                 onPressed: () async {
                   final name = nameController.text.trim();
                   if (name.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('请输入标签名称')),
-                    );
+                    AppSnack.error(context, '请输入标签名称');
                     return;
                   }
 
@@ -637,21 +624,11 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
                     if (!context.mounted) return;
                     Navigator.pop(context);
                     setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('标签更新成功'),
-                        backgroundColor: AppTheme.successColor,
-                      ),
-                    );
+                    AppSnack.success(context, '标签更新成功');
                   } catch (e) {
                     // WHY: await 之后组件可能已被销毁，使用 context 前须校验 mounted
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('更新失败: $e'),
-                        backgroundColor: AppTheme.errorColor,
-                      ),
-                    );
+                    AppSnack.error(context, '更新失败: $e');
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -714,12 +691,7 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
               if (!mounted) return;
               navigator.pop();
               setState(() {});
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('标签已停用，可在下方已停用区恢复'),
-                  backgroundColor: AppTheme.neutral700,
-                ),
-              );
+              AppSnack.showOn(messenger, '标签已停用，可在下方已停用区恢复');
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.neutral700,
@@ -736,22 +708,12 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
   Future<void> _restoreTag(BuildContext context, Tag tag) async {
     // WHY: 避免恢复后与现有活跃标签重名，破坏同名唯一约束
     if (TagService.tagNameExists(tag.name, excludeId: tag.id)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('恢复失败：已存在同名标签「${tag.name}」，请先在编辑中改名'),
-          backgroundColor: AppTheme.errorColor,
-        ),
-      );
+      AppSnack.error(context, '恢复失败：已存在同名标签「${tag.name}」，请先在编辑中改名');
       return;
     }
     tag.restore();
     setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('标签已恢复'),
-        backgroundColor: AppTheme.successColor,
-      ),
-    );
+    AppSnack.success(context, '标签已恢复');
   }
 
   /// 永久删除确认（二次确认；不可恢复）
@@ -801,12 +763,8 @@ class _TagsManagementScreenState extends State<TagsManagementScreen> {
               if (!mounted) return;
               navigator.pop();
               setState(() {});
-              messenger.showSnackBar(
-                const SnackBar(
-                  content: Text('标签已永久删除'),
-                  backgroundColor: AppTheme.successColor,
-                ),
-              );
+              AppSnack.showOn(messenger, '标签已永久删除',
+                  type: AppSnackType.success);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.errorColor,

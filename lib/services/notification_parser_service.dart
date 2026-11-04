@@ -66,13 +66,23 @@ class NotificationParserService {
   static final RegExp _amountPrefixPattern =
       RegExp(r'(?:￥|¥)\s*(\d+(?:\.\d{1,2})?)');
 
+  /// 判断文本是否处于「退款未完成」状态（申请中/处理中/失败）
+  ///
+  /// WHY: 通知监听、无障碍服务与 Dart 解析器共用同一份未完成退款词表，
+  /// 这类文案既不是收入也不应记为支出，三端统一丢弃。
+  ///
+  /// @param text 通知或页面拼接文本
+  /// @return true 表示退款流程尚未完成
+  static bool isRefundPending(String text) =>
+      _refundPendingKeywords.any(text.contains);
+
   /// 判断文本是否描述收入场景
   ///
   /// @param text 通知或页面拼接文本
   /// @return true 表示收入（收款/到账/退款），false 表示支出
   static bool detectIncome(String text) {
     // WHY: 退款申请/退款中等未完成态不能算收入，优先排除
-    if (_refundPendingKeywords.any(text.contains)) return false;
+    if (isRefundPending(text)) return false;
     // O(k)，k 为关键词数量（常量级）
     return _incomeKeywords.any(text.contains) ||
         _refundKeywords.any(text.contains);
@@ -83,7 +93,7 @@ class NotificationParserService {
   /// @param text 通知或页面拼接文本
   /// @return true 表示退款已到账，false 表示非退款或退款未完成
   static bool detectRefund(String text) {
-    if (_refundPendingKeywords.any(text.contains)) return false;
+    if (isRefundPending(text)) return false;
     return _refundKeywords.any(text.contains);
   }
 
@@ -146,8 +156,11 @@ class NotificationParserService {
   ///
   /// @param text 通知正文（title + text 合并）
   /// @param packageName 来源包名
-  /// @return 解析结果 [ParsedPayment]，无法解析时返回 null
+  /// @return 解析结果 [ParsedPayment]，无法解析或属于退款文案时返回 null
   static ParsedPayment? parse(String text, String packageName) {
+    // WHY: v3.4.4 用户要求退款完全忽略——退款成功/退款中/退款失败都不弹窗、
+    // 不记账，避免退款被误记为支出并打扰用户确认
+    if (isRefundPending(text) || detectRefund(text)) return null;
     if (packageName == 'com.eg.android.AlipayGphone') {
       return _parseAlipay(text);
     } else if (packageName == 'com.tencent.mm') {

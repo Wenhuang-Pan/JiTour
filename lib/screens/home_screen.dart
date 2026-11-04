@@ -22,6 +22,7 @@ import '../services/category_service.dart';
 import '../services/filter_service.dart';
 import '../services/recurring_transaction_service.dart';
 import '../services/update_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import '../utils/animation_utils.dart';
 import '../widgets/filter_modal.dart';
@@ -1656,26 +1657,29 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
               final deleted =
                   await DatabaseService.softDeleteTransaction(transaction.id);
               if (!context.mounted) return;
-              // WHY: 连续删除会向 ScaffoldMessenger 排队多条提示，前一条未展示完时
-              // 新提示只入队，表现为底部提示长时间停留不消失；先关闭当前提示再展示
+              // WHY: AppSnack 内部会先 hideCurrentSnackBar，避免连续删除时
+              // 提示排队导致底部提示长时间不消失
               final messenger = ScaffoldMessenger.of(context);
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text(deleted ? '已移入回收站' : '删除失败'),
-                    duration: const Duration(seconds: 3),
-                    action: deleted
-                        ? SnackBarAction(
-                            label: '撤销',
-                            onPressed: () {
-                              // 恢复交易并重新计入账户余额
-                              DatabaseService.restoreTransaction(transaction.id);
-                            },
-                          )
-                        : null,
-                  ),
+              if (deleted) {
+                AppSnack.showOn(
+                  messenger,
+                  '已移入回收站',
+                  type: AppSnackType.success,
+                  actionLabel: '撤销',
+                  onAction: () {
+                    // 恢复交易并重新计入账户余额
+                    DatabaseService.restoreTransaction(transaction.id);
+                  },
+                  duration: const Duration(seconds: 3),
                 );
+              } else {
+                AppSnack.showOn(
+                  messenger,
+                  '删除失败',
+                  type: AppSnackType.error,
+                  duration: const Duration(seconds: 3),
+                );
+              }
             },
             style: TextButton.styleFrom(
               foregroundColor: AppTheme.errorColor,

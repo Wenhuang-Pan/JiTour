@@ -214,6 +214,30 @@ class AutoAccountingPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamHa
         )
 
         /**
+         * 判断文本是否处于「退款未完成」状态（申请中/处理中/失败）。
+         *
+         * WHY: 通知监听、无障碍服务与 Dart 解析器必须共用同一份未完成退款词表，
+         * 这类文案既不是收入也不应记为支出，需在三端统一丢弃。
+         *
+         * @param text 通知或页面拼接文本。
+         * @return true 表示退款流程尚未完成。
+         */
+        fun isRefundPending(text: String): Boolean =
+            refundPendingKeywords.any { text.contains(it) }
+
+        /**
+         * 判断文本是否为退款文案（含退款成功与未完成态）。
+         *
+         * WHY: v3.4.4 用户要求「识别成退款后不弹窗、不记账」，通知监听、
+         * 无障碍服务与 Dart 解析器统一用该方法直接丢弃退款事件。
+         *
+         * @param text 通知或页面拼接文本。
+         * @return true 表示退款相关文案。
+         */
+        fun isRefund(text: String): Boolean =
+            refundKeywords.any { text.contains(it) }
+
+        /**
          * 判断文本是否描述收入场景。
          *
          * @param text 通知或页面拼接文本。
@@ -221,7 +245,7 @@ class AutoAccountingPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamHa
          */
         fun detectIncome(text: String): Boolean {
             // WHY: 未完成的退款流程优先排除，避免把申请退款当成收入
-            if (refundPendingKeywords.any { text.contains(it) }) return false
+            if (isRefundPending(text)) return false
             // O(k)，k 为关键词数量（常量级）
             return incomeKeywords.any { text.contains(it) } ||
                 refundKeywords.any { text.contains(it) }

@@ -9,6 +9,7 @@ import '../services/account_service.dart';
 import '../services/category_service.dart';
 import '../services/pending_transaction_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 /// 待确认交易列表页
 ///
@@ -156,16 +157,12 @@ class _PendingTransactionsScreenState extends State<PendingTransactionsScreen> {
       await provider.discardTransaction(t.id);
       await _loadData();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已忽略')),
-        );
+        AppSnack.success(context, '已忽略');
       }
     } catch (e) {
       // WHY: 异常必须给出用户提示，禁止静默失败
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失败: $e')),
-        );
+        AppSnack.error(context, '操作失败: $e');
       }
     }
   }
@@ -201,16 +198,12 @@ class _PendingTransactionsScreenState extends State<PendingTransactionsScreen> {
       final int count = await PendingTransactionService.clearProcessed();
       await _loadData();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已清空 $count 条记录')),
-        );
+        AppSnack.success(context, '已清空 $count 条记录');
       }
     } catch (e) {
       // WHY: 异常必须给出用户提示，禁止静默失败
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('操作失败: $e')),
-        );
+        AppSnack.error(context, '操作失败: $e');
       }
     }
   }
@@ -668,9 +661,7 @@ class _ConfirmSheetState extends State<_ConfirmSheet> {
     _formKey.currentState!.save();
 
     if (_category == null || _account == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请选择分类和账户')),
-      );
+      AppSnack.info(context, '请选择分类和账户');
       return;
     }
 
@@ -689,24 +680,18 @@ class _ConfirmSheetState extends State<_ConfirmSheet> {
         widget.onConfirmed();
         if (mounted) Navigator.pop(context);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('已记录到账单')),
-          );
+          AppSnack.success(context, '已记录到账单');
         }
       } else {
         // WHY: 转正失败说明记录已被处理或不存在，给出明确提示
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('记录已处理或不存在')),
-          );
+          AppSnack.error(context, '记录已处理或不存在');
         }
       }
     } catch (e) {
       // WHY: 异常必须给出用户提示，禁止静默失败
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('确认失败: $e')),
-        );
+        AppSnack.error(context, '确认失败: $e');
       }
     } finally {
       if (mounted) setState(() => _submitting = false);

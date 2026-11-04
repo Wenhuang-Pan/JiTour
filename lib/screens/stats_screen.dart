@@ -7,13 +7,15 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../models/transaction.dart';
 import '../models/tag.dart';
 import '../services/database_service.dart';
 import '../services/account_service.dart';
 import '../services/tag_service.dart';
 import '../services/stats_service.dart';
-import '../services/stats_share_service.dart';
+import '../services/image_share_service.dart';
+import '../services/file_save_service.dart';
 import '../services/ai_config_service.dart';
 import '../utils/icon_library.dart';
 import '../widgets/comparison_card.dart';
@@ -109,9 +111,14 @@ class _StatsScreenState extends State<StatsScreen> {
             onPressed: _openAiAnalysis,
           ),
           IconButton(
+            icon: const Icon(Icons.download_rounded),
+            tooltip: '保存报表图片',
+            onPressed: () => _exportStatsImage(share: false),
+          ),
+          IconButton(
             icon: const Icon(Icons.share_rounded),
-            tooltip: '导出报表图片',
-            onPressed: _shareStatsImage,
+            tooltip: '分享报表图片',
+            onPressed: () => _exportStatsImage(share: true),
           ),
           // WHY: 部分设备屏幕右缘存在挖孔/刘海 inset，AppBar 只避让顶部
           // 不避让横向，导致最右侧按钮被系统遮挡（v3.4.1 用户反馈统计页
@@ -339,12 +346,6 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  /// 导出当前统计报表为 PNG 长图并调起系统分享
-  ///
-  /// WHY: RepaintBoundary.toImage 会完整重放边界内绘制内容（含屏外部分），
-  /// 适合生成长截图；pixelRatio 决定清晰度，但报表很长时面积平方放大，
-  /// 需按总像素上限动态收敛，防止超大位图导致 OOM。
-  /// Web 平台由条件导出桩返回 false，提示不支持。
   /// 打开 AI 分析页。
   ///
   /// WHY: 未配置 API Key 时引导用户去设置页配置，避免无 Key 发起请求。
@@ -381,22 +382,31 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  Future<void> _shareStatsImage() async {
+  /// 导出当前统计报表为 PNG 长图，并按 [share] 分发：保存到本地或调起系统分享
+  ///
+  /// WHY: RepaintBoundary.toImage 会完整重放边界内绘制内容（含屏外部分），
+  /// 适合生成长截图；pixelRatio 决定清晰度，但报表很长时面积平方放大，
+  /// 需按总像素上限动态收敛，防止超大位图导致 OOM。
+  /// Web 平台由条件导出桩返回 false，提示不支持。
+  ///
+  /// @param share true 调起系统分享面板（可分享到微信）；false 保存到本地
+  Future<void> _exportStatsImage({required bool share}) async {
     final boundary = _repaintKey.currentContext?.findRenderObject()
         as RenderRepaintBoundary?;
     if (boundary == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('暂无数据可分享')),
-      );
+      _showSnack('暂无数据可导出');
       return;
     }
 
-    // 长图编码可能耗时数百毫秒，期间展示加载遮罩
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator()),
-    );
+    // WHY: 分享走临时文件 + 系统面板，需短暂遮罩避免用户重复点击；
+    // 保存本地会弹出系统文件选择器，遮罩会与其冲突，故只在分享时展示
+    if (share) {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(child: CircularProgressIndicator()),
+      );
+    }
 
     try {
       // WHY: 输出总像素限制在约 1600 万（RGBA 缓冲约 64MB），
@@ -414,29 +424,60 @@ class _StatsScreenState extends State<StatsScreen> {
       if (byteData == null) {
         throw StateError('图片编码失败');
       }
+      final bytes = byteData.buffer.asUint8List();
 
       final fileName = _isYearView
           ? 'jitu_stats_$_selectedYear.png'
           : 'jitu_stats_${_selectedYear}_${_selectedMonth.toString().padLeft(2, '0')}.png';
-      final success = await StatsShareService.sharePngBytes(
-          byteData.buffer.asUint8List(), fileName);
 
       // WHY: await 之后组件可能已销毁，pop 与使用 context 前须校验 mounted
       if (!mounted) return;
-      Navigator.of(context).pop();
-      if (!success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('当前平台不支持导出分享')),
+
+      if (share) {
+        final success = await ImageShareService.sharePngBytes(
+          bytes,
+          fileName,
+          subject: '记途统计报表',
         );
+        if (!mounted) return;
+        Navigator.of(context).pop();
+        if (!success) {
+          _showSnack('当前平台不支持分享');
+        } else {
+          _showSnack('已调起分享面板，可选择微信发送', isError: false);
+        }
+      } else {
+        final savedPath = await FileSaveService.saveBytes(
+          bytes,
+          fileName,
+          dialogTitle: '保存统计报表图片',
+          allowedExtensions: ['png'],
+        );
+        if (!mounted) return;
+        if (savedPath != null) {
+          _showSnack('图片已保存：$savedPath', isError: false);
+        }
       }
     } catch (e) {
       // WHY: 异常分支同样在 await 之后，pop 前须校验 mounted
       if (!mounted) return;
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('导出失败: $e')),
-      );
+      if (share && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      _showSnack('导出失败: $e');
     }
+  }
+
+  /// 统一展示导出结果提示
+  ///
+  /// @param message 提示文案
+  /// @param isError 是否错误提示（红色背景，默认 true）
+  void _showSnack(String message, {bool isError = true}) {
+    AppSnack.show(
+      context,
+      message,
+      type: isError ? AppSnackType.error : AppSnackType.success,
+    );
   }
 
   /// 构建标签筛选行（横向滚动 Chip：全部 + 各标签）

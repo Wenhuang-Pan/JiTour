@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/apk_download_service.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 class UpdateCheckerWidget extends StatefulWidget {
   final Widget? child;
@@ -247,12 +248,10 @@ class UpdateCheckerWidget extends StatefulWidget {
   static Future<void> manualCheck(BuildContext context) async {
     // WHY: 在 await 之前捕获 ScaffoldMessenger，避免检查期间页面切换后提示失败
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('正在检查更新…'),
-        behavior: SnackBarBehavior.floating,
-        duration: Duration(seconds: 4),
-      ),
+    AppSnack.showOn(
+      messenger,
+      '正在检查更新…',
+      duration: const Duration(seconds: 4),
     );
 
     final updateInfo = await UpdateService.checkForUpdate(
@@ -267,12 +266,10 @@ class UpdateCheckerWidget extends StatefulWidget {
     if (updateInfo != null) {
       showUpdateDialog(context, updateInfo);
     } else {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('当前已是最新版本'),
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
+      AppSnack.showOn(
+        messenger,
+        '当前已是最新版本',
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -612,11 +609,10 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
   void _skipVersion() {
     Navigator.of(context).pop();
     UpdateService.skipVersion(widget.updateInfo.version);
-    ScaffoldMessenger.of(widget.parentContext).showSnackBar(
-      const SnackBar(
-        content: Text('已跳过此版本，下次更新时将重新提醒'),
-        duration: Duration(seconds: 2),
-      ),
+    AppSnack.success(
+      widget.parentContext,
+      '已跳过此版本，下次更新时将重新提醒',
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -889,11 +885,10 @@ class _UpdateCheckerWidgetState extends State<UpdateCheckerWidget> {
       if (updateInfo != null) {
         _showUpdateDialog(updateInfo);
       } else if (widget.showSnackbarOnNoUpdate) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('当前已是最新版本'),
-            duration: Duration(seconds: 2),
-          ),
+        AppSnack.info(
+          context,
+          '当前已是最新版本',
+          duration: const Duration(seconds: 2),
         );
       }
     } finally {

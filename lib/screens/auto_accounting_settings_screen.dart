@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../providers/auto_accounting_provider.dart';
 import '../services/notification_bridge_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import 'merchant_rule_editor_screen.dart';
 import 'pending_transactions_screen.dart';
 
@@ -246,11 +247,10 @@ class _AutoAccountingSettingsScreenState
                       }
                     });
                   } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('当前平台不支持通知监听'),
-                        duration: Duration(seconds: 1),
-                      ),
+                    AppSnack.error(
+                      context,
+                      '当前平台不支持通知监听',
+                      duration: const Duration(seconds: 1),
                     );
                   }
                 },
@@ -328,11 +328,10 @@ class _AutoAccountingSettingsScreenState
                       }
                     });
                   } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('当前平台不支持无障碍服务'),
-                        duration: Duration(seconds: 1),
-                      ),
+                    AppSnack.error(
+                      context,
+                      '当前平台不支持无障碍服务',
+                      duration: const Duration(seconds: 1),
                     );
                   }
                 },
@@ -405,11 +404,11 @@ class _AutoAccountingSettingsScreenState
                       .requestIgnoreBatteryOptimizations();
                   if (!mounted) return;
                   if (!ok) {
-                    messenger.showSnackBar(
-                      const SnackBar(
-                        content: Text('跳转失败，请在系统设置中手动关闭电池优化'),
-                        duration: Duration(seconds: 2),
-                      ),
+                    AppSnack.showOn(
+                      messenger,
+                      '跳转失败，请在系统设置中手动关闭电池优化',
+                      type: AppSnackType.error,
+                      duration: const Duration(seconds: 2),
                     );
                   }
                   // WHY: 用户可能在系统对话框中直接授权，返回后刷新状态
@@ -441,11 +440,11 @@ class _AutoAccountingSettingsScreenState
                       await NotificationBridgeService.openAutoStartSettings();
                   if (!mounted) return;
                   if (!ok) {
-                    messenger.showSnackBar(
-                      const SnackBar(
-                        content: Text('跳转失败，请在系统设置中手动允许自启动'),
-                        duration: Duration(seconds: 2),
-                      ),
+                    AppSnack.showOn(
+                      messenger,
+                      '跳转失败，请在系统设置中手动允许自启动',
+                      type: AppSnackType.error,
+                      duration: const Duration(seconds: 2),
                     );
                   }
                 },
@@ -528,11 +527,10 @@ class _AutoAccountingSettingsScreenState
                       }
                     });
                   } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('当前平台不支持悬浮窗'),
-                        duration: Duration(seconds: 1),
-                      ),
+                    AppSnack.error(
+                      context,
+                      '当前平台不支持悬浮窗',
+                      duration: const Duration(seconds: 1),
                     );
                   }
                 },

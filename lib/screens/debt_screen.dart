@@ -4,6 +4,7 @@ import 'package:decimal/decimal.dart';
 import '../models/debt.dart';
 import '../services/debt_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 
 /// 负债管理页面
@@ -532,9 +533,7 @@ class _AddDebtModalState extends State<AddDebtModal> {
 
     DebtService.addDebt(debt);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('负债添加成功')),
-    );
+    AppSnack.success(context, '负债添加成功');
     Navigator.pop(context);
   }
 
@@ -828,9 +827,7 @@ class _DebtDetailModalState extends State<DebtDetailModal> {
                 final amount = Decimal.tryParse(_payAmountController.text);
                 if (amount != null && amount > Decimal.zero) {
                   DebtService.payDebt(widget.debt.id, amount);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('还款成功')),
-                  );
+                  AppSnack.success(context, '还款成功');
                   Navigator.pop(context);
                   Navigator.pop(context);
                 }
@@ -858,9 +855,7 @@ class _DebtDetailModalState extends State<DebtDetailModal> {
             TextButton(
               onPressed: () {
                 DebtService.deleteDebt(widget.debt.id);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('删除成功')),
-                );
+                AppSnack.success(context, '删除成功');
                 Navigator.pop(context);
                 Navigator.pop(context);
               },

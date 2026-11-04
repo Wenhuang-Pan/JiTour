@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../models/account.dart';
 import '../services/account_service.dart';
 import '../utils/icon_library.dart';
@@ -428,32 +429,15 @@ class _TransferScreenState extends State<TransferScreen> {
       );
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '转账成功: ${_fromAccount!.name} → ${_toAccount!.name} ¥${amount.toStringAsFixed(2)}',
-            ),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
+        AppSnack.success(
+          context,
+          '转账成功: ${_fromAccount!.name} → ${_toAccount!.name} ¥${amount.toStringAsFixed(2)}',
         );
         Navigator.pop(context);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('转账失败: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.error(context, '转账失败: $e');
       }
     } finally {
       if (mounted) {

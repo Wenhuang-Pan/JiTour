@@ -7,6 +7,7 @@ import '../models/account.dart';
 import '../services/account_service.dart';
 import '../services/database_service.dart';
 import '../services/test_data_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import 'export_screen.dart';
 import 'backup_screen.dart';
@@ -567,16 +568,7 @@ class AccountsScreen extends StatelessWidget {
       );
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('账户 "${result.name}" 创建成功'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.success(context, '账户 "${result.name}" 创建成功');
       }
     }
   }
@@ -695,16 +687,7 @@ class AccountsScreen extends StatelessWidget {
       await AccountService.updateAccount(account);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('账户 "${result.name}" 更新成功'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.success(context, '账户 "${result.name}" 更新成功');
       }
     }
   }
@@ -751,16 +734,7 @@ class AccountsScreen extends StatelessWidget {
       await AccountService.updateAccount(account);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('余额已更新'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.success(context, '余额已更新');
       }
     }
   }
@@ -799,16 +773,7 @@ class AccountsScreen extends StatelessWidget {
       await AccountService.deleteAccount(account.id);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('账户 "${account.name}" 已删除'),
-            backgroundColor: AppTheme.neutral600,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.info(context, '账户 "${account.name}" 已删除');
       }
     }
   }
@@ -816,16 +781,7 @@ class AccountsScreen extends StatelessWidget {
   Future<void> _showAdjustBalanceDialog(BuildContext context) async {
     final accounts = AccountService.getActiveAccounts();
     if (accounts.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('请先添加账户'),
-          backgroundColor: AppTheme.warningColor,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          ),
-        ),
-      );
+      AppSnack.error(context, '请先添加账户');
       return;
     }
 
@@ -902,17 +858,8 @@ class AccountsScreen extends StatelessWidget {
       await AccountService.updateAccount(account);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                Text('${account.name} 余额已更新为 ¥${balance.toStringAsFixed(2)}'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
+        AppSnack.success(
+            context, '${account.name} 余额已更新为 ¥${balance.toStringAsFixed(2)}');
       }
     }
   }
@@ -974,29 +921,11 @@ class AccountsScreen extends StatelessWidget {
       try {
         await TestDataService.generateTestData();
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('测试数据生成成功！'),
-              backgroundColor: AppTheme.successColor,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-              ),
-            ),
-          );
+          AppSnack.success(context, '测试数据生成成功！');
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('生成失败: $e'),
-              backgroundColor: AppTheme.errorColor,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-              ),
-            ),
-          );
+          AppSnack.error(context, '生成失败: $e');
         }
       }
     }
@@ -1065,29 +994,11 @@ class AccountsScreen extends StatelessWidget {
         await AccountService.init();
 
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('所有数据已清除'),
-              backgroundColor: AppTheme.neutral600,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-              ),
-            ),
-          );
+          AppSnack.info(context, '所有数据已清除');
         }
       } catch (e) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('清除失败: $e'),
-              backgroundColor: AppTheme.errorColor,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-              ),
-            ),
-          );
+          AppSnack.error(context, '清除失败: $e');
         }
       }
     }
@@ -1273,16 +1184,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
   void _saveAccount() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('请输入账户名称'),
-          backgroundColor: AppTheme.warningColor,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          ),
-        ),
-      );
+      AppSnack.error(context, '请输入账户名称');
       return;
     }
 
@@ -1290,16 +1192,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
     final existingAccount = AccountService.getAccountByName(name);
     if (existingAccount != null &&
         (widget.account == null || existingAccount.id != widget.account!.id)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('账户名称已存在'),
-          backgroundColor: AppTheme.warningColor,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-          ),
-        ),
-      );
+      AppSnack.error(context, '账户名称已存在');
       return;
     }
 

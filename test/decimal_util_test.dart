@@ -45,6 +45,21 @@ void main() {
     await tmpDir.delete(recursive: true);
   });
 
+  test('evaluateAmountExpression 支持连续加减且减法不反向', () {
+    // WHY: v3.4.3 用户反馈自带键盘减法错误：原实现拆分 token 后
+    // 对 "-25.5" 再执行一次减法，导致 100-25.5 反而等于 125.5
+    expect(evaluateAmountExpression('50+30'), '80');
+    expect(evaluateAmountExpression('100-25.5'), '74.50');
+    expect(evaluateAmountExpression('100-25.5-10'), '64.50');
+    expect(evaluateAmountExpression('0.1+0.2'), '0.30');
+    expect(evaluateAmountExpression('80'), '80');
+    // 用户刚按下运算符、表达式未完成时按当前已输入金额展示
+    expect(evaluateAmountExpression('100-'), '100');
+    // 非法片段原样返回，交由调用方保持原文本
+    expect(evaluateAmountExpression('abc+1'), 'abc+1');
+    expect(evaluateAmountExpression('+'), '+');
+  });
+
   test('金额适配器必须使用 parseDecimal 兼容读取（防 build_runner 覆盖回归）', () {
     // WHY: v3.0.0 曾遗漏 4 个适配器的裸 `as Decimal` 强转，旧 double 数据
     // 读取时抛 TypeError，导致启动白屏。重跑 build_runner 会重新生成强转代码，

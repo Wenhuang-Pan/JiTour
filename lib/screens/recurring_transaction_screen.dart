@@ -6,6 +6,7 @@ import '../services/recurring_transaction_service.dart';
 import '../services/category_service.dart';
 import '../services/account_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import '../utils/uuid_util.dart';
 
@@ -85,9 +86,7 @@ class _RecurringTransactionScreenState
               if (!mounted) return;
               Navigator.pop(context);
               _loadTransactions();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('删除成功')),
-              );
+              AppSnack.success(context, '删除成功');
             },
             style:
                 ElevatedButton.styleFrom(backgroundColor: AppTheme.errorColor),
@@ -115,9 +114,7 @@ class _RecurringTransactionScreenState
               // WHY: 执行前检查今天是否已执行，避免重复生成交易
               if (RecurringTransactionService.isExecutedToday(transaction)) {
                 Navigator.pop(dialogContext);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('今天已执行过该定期交易，请明天再试')),
-                );
+                AppSnack.error(context, '今天已执行过该定期交易，请明天再试');
                 return;
               }
               final result =
@@ -128,13 +125,9 @@ class _RecurringTransactionScreenState
               Navigator.pop(context);
               _loadTransactions();
               if (result != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('已生成交易: ${transaction.amountText}')),
-                );
+                AppSnack.success(context, '已生成交易: ${transaction.amountText}');
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('今天已执行过该定期交易，请明天再试')),
-                );
+                AppSnack.error(context, '今天已执行过该定期交易，请明天再试');
               }
             },
             child: const Text('执行'),

@@ -10,6 +10,7 @@ import '../services/export_service.dart';
 import '../services/database_service.dart';
 import '../models/transaction.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../providers/currency_provider.dart';
 
 class DataManagementScreen extends StatefulWidget {
@@ -213,12 +214,10 @@ class _DataManagementScreenState extends State<DataManagementScreen>
       _detectedFormatName = null;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(_successMessage!),
-        backgroundColor: AppTheme.successColor,
-        duration: const Duration(seconds: 3),
-      ),
+    AppSnack.success(
+      context,
+      _successMessage!,
+      duration: const Duration(seconds: 3),
     );
   }
 
@@ -326,9 +325,7 @@ class _DataManagementScreenState extends State<DataManagementScreen>
       if (!mounted) return;
       if (result != null) {
         setState(() => _successMessage = '导出成功！');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('已保存到: $result')),
-        );
+        AppSnack.success(context, '已保存到: $result');
       }
     } catch (e) {
       setState(() => _errorMessage = '导出失败: $e');
@@ -747,9 +744,7 @@ class _DataManagementScreenState extends State<DataManagementScreen>
                         final transactions =
                             DatabaseService.getAllTransactions();
                         if (transactions.isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('暂无数据')),
-                          );
+                          AppSnack.error(context, '暂无数据');
                           return;
                         }
                         setState(() {

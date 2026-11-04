@@ -175,12 +175,35 @@ void main() {
       expect(NotificationParserService.detectIncome('退款失败'), isFalse);
     });
 
-    test('退款通知解析出的收支方向为收入', () {
+    test('退款通知被完全忽略，不弹窗也不记账', () {
+      // WHY: v3.4.4 用户要求「识别成退款后不弹窗」，退款相关通知统一丢弃
       final result =
           NotificationParserService.parse('微信支付退款 ￥8.80', 'com.tencent.mm');
-      expect(result, isNotNull);
-      expect(result!.amount, Decimal.parse('8.80'));
-      expect(result.isIncome, isTrue);
+      expect(result, isNull);
+    });
+
+    test('退款未完成通知直接丢弃，不再记成支出', () {
+      // WHY: v3.4.4 用户反馈「退款仍被识别成支付」，根因是申请退款/退款中
+      // 走到了普通支出解析；三端统一用 isRefundPending 丢弃这类文案
+      expect(NotificationParserService.isRefundPending('申请退款 12.00元'), isTrue);
+      expect(NotificationParserService.isRefundPending('退款处理中'), isTrue);
+      expect(NotificationParserService.isRefundPending('微信支付退款 ￥8.80'), isFalse);
+      expect(
+        NotificationParserService.parse('申请退款 12.00元', 'com.tencent.mm'),
+        isNull,
+      );
+      expect(
+        NotificationParserService.parse('退款失败 ￥5.00', 'com.eg.android.AlipayGphone'),
+        isNull,
+      );
+    });
+
+    test('无障碍退款成功页文本判定为收入', () {
+      // WHY: 无障碍通道捕获的是页面拼接文本，需与通知通道同构判定
+      expect(
+        NotificationParserService.detectIncome('退款成功 退款金额 ¥8.80 已原路退回'),
+        isTrue,
+      );
     });
   });
 

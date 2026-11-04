@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../services/webdav_backup_service.dart';
 import '../services/webdav_backup_types.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 /// WebDAV 云端备份页面
 ///
@@ -213,17 +214,11 @@ class _WebdavBackupScreenState extends State<WebdavBackupScreen> {
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor:
-            isError ? AppTheme.errorColor : AppTheme.successColor,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        ),
-      ),
-    );
+    if (isError) {
+      AppSnack.error(context, message);
+    } else {
+      AppSnack.success(context, message);
+    }
   }
 
   String _getFrequencyText(int days) {

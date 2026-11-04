@@ -12,6 +12,7 @@ import '../providers/theme_provider.dart';
 import '../services/account_service.dart';
 import '../services/category_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 
 /// 支付通知快速记账弹窗叠加层
 ///
@@ -406,11 +407,10 @@ class _QuickEntrySheetState extends State<_QuickEntrySheet> {
             .discardTransaction(widget.pending.id);
         if (mounted) {
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('已忽略'),
-              duration: Duration(seconds: 1),
-            ),
+          AppSnack.success(
+            context,
+            '已忽略',
+            duration: const Duration(seconds: 1),
           );
         }
       },
@@ -445,22 +445,18 @@ class _QuickEntrySheetState extends State<_QuickEntrySheet> {
       child: ElevatedButton(
         onPressed: () async {
           if (_selectedCategory.isEmpty) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('请选择分类'),
-                backgroundColor: AppTheme.errorColor,
-                duration: Duration(seconds: 1),
-              ),
+            AppSnack.error(
+              context,
+              '请选择分类',
+              duration: const Duration(seconds: 1),
             );
             return;
           }
           if (_selectedAccount.isEmpty) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('请选择账户'),
-                backgroundColor: AppTheme.errorColor,
-                duration: Duration(seconds: 1),
-              ),
+            AppSnack.error(
+              context,
+              '请选择账户',
+              duration: const Duration(seconds: 1),
             );
             return;
           }
@@ -483,12 +479,10 @@ class _QuickEntrySheetState extends State<_QuickEntrySheet> {
           } catch (e) {
             debugPrint('[QuickEntry] 确认记账异常: $e');
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('记账失败: $e'),
-                  backgroundColor: AppTheme.errorColor,
-                  duration: const Duration(seconds: 2),
-                ),
+              AppSnack.error(
+                context,
+                '记账失败: $e',
+                duration: const Duration(seconds: 2),
               );
             }
             return;
@@ -497,19 +491,16 @@ class _QuickEntrySheetState extends State<_QuickEntrySheet> {
           if (mounted) {
             if (result != null) {
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('已记账: ${widget.pending.merchant ?? '支出'}'),
-                  duration: const Duration(seconds: 1),
-                ),
+              AppSnack.success(
+                context,
+                '已记账: ${widget.pending.merchant ?? '支出'}',
+                duration: const Duration(seconds: 1),
               );
             } else {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('记账失败，请重试'),
-                  backgroundColor: AppTheme.errorColor,
-                  duration: Duration(seconds: 1),
-                ),
+              AppSnack.error(
+                context,
+                '记账失败，请重试',
+                duration: const Duration(seconds: 1),
               );
             }
           }

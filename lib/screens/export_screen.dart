@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -6,9 +7,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'dart:io';
 import '../theme/app_theme.dart';
+import '../utils/app_snack.dart';
 import '../models/transaction.dart';
 import '../services/database_service.dart';
 import '../services/export_service.dart';
+import '../services/file_save_service.dart';
 import '../providers/currency_provider.dart';
 
 class ExportScreen extends StatefulWidget {
@@ -62,6 +65,8 @@ class _ExportScreenState extends State<ExportScreen> {
             _buildPreviewCard(context, dateFormat),
             const SizedBox(height: AppTheme.spaceXLarge),
             _buildExportButton(context),
+            const SizedBox(height: AppTheme.spaceMedium),
+            _buildSaveLocalButton(context),
             const SizedBox(height: AppTheme.spaceMedium),
             _buildExportAllButton(context),
             const SizedBox(height: AppTheme.spaceXXXLarge),
@@ -622,6 +627,46 @@ class _ExportScreenState extends State<ExportScreen> {
     );
   }
 
+  /// 构建"保存到本地"次级按钮
+  ///
+  /// WHY: 原主按钮只调起系统分享面板，部分用户需要把文件直接落盘留存，
+  /// 这里复用同一份导出内容，仅把落盘方式换成系统文件选择器。
+  Widget _buildSaveLocalButton(BuildContext context) {
+    final bool disabled = _filteredTransactions.isEmpty;
+
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: OutlinedButton.icon(
+        onPressed: disabled ? null : () => _exportData(saveToLocal: true),
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(
+            color: disabled
+                ? AppTheme.neutral300
+                : AppTheme.primaryColor.withValues(alpha: 0.5),
+            width: 1.5,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+          ),
+        ),
+        icon: Icon(
+          Icons.save_alt_rounded,
+          size: 20,
+          color: disabled ? AppTheme.neutral400 : AppTheme.primaryColor,
+        ),
+        label: Text(
+          '保存到本地',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: disabled ? AppTheme.neutral400 : AppTheme.primaryColor,
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 构建"导出全部"次级按钮
   ///
   /// WHY: 主按钮只导出所选日期范围；提供一键导出全部历史账单的入口，
@@ -689,7 +734,10 @@ class _ExportScreenState extends State<ExportScreen> {
   ///
   /// @param exportAll true 时忽略页面选定的日期范围，导出全部账单；
   ///                  统计周期取实际最早/最晚交易日期，保证 TXT 报告头部准确
-  Future<void> _exportData({bool exportAll = false}) async {
+  /// @param saveToLocal true 时弹出系统文件选择器保存到本地；
+  ///                    false 时写入临时文件并调起系统分享面板
+  Future<void> _exportData(
+      {bool exportAll = false, bool saveToLocal = false}) async {
     try {
       String content;
       String fileName;
@@ -722,6 +770,27 @@ class _ExportScreenState extends State<ExportScreen> {
             : 'jitu_export_${dateFormat.format(DateTime.now())}.txt';
       }
 
+      // WHY: 保存本地走系统文件选择器，由用户决定落盘位置；
+      // 分享走临时目录 + 系统面板，两条路径独立互不影响
+      if (saveToLocal) {
+        final String extension = _exportType == 'csv' ? 'csv' : 'txt';
+        final String? savedPath = await FileSaveService.saveBytes(
+          Uint8List.fromList(utf8.encode(content)),
+          fileName,
+          dialogTitle: '保存记账数据',
+          allowedExtensions: [extension],
+        );
+        if (!mounted) return;
+        // WHY: savedPath 为 null 表示用户取消了保存，无需提示避免打扰
+        if (savedPath != null) {
+          _showSnack(
+            '已保存到：$savedPath（共 ${transactions.length} 条记录）',
+            isError: false,
+          );
+        }
+        return;
+      }
+
       // 获取临时目录并保存文件
       // WHY: 显式使用 utf8 编码写入，确保中文正确保存
       final directory = await getTemporaryDirectory();
@@ -734,31 +803,24 @@ class _ExportScreenState extends State<ExportScreen> {
         subject: '记途记账数据导出',
       );
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('导出成功！共 ${transactions.length} 条记录'),
-            backgroundColor: AppTheme.successColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
-      }
+      if (!mounted) return;
+      _showSnack('导出成功！共 ${transactions.length} 条记录', isError: false);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('导出失败: $e'),
-            backgroundColor: AppTheme.errorColor,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            ),
-          ),
-        );
-      }
+      if (!mounted) return;
+      _showSnack('导出失败: $e');
     }
+  }
+
+  /// 统一展示导出结果提示
+  ///
+  /// @param message 提示文案
+  /// @param isError 是否错误提示（红色背景，默认 true）
+  void _showSnack(String message, {bool isError = true}) {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    AppSnack.showOn(
+      messenger,
+      message,
+      type: isError ? AppSnackType.error : AppSnackType.success,
+    );
   }
 }

@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import '../models/savings_goal.dart';
 import '../services/savings_goal_service.dart';
 import '../services/account_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import '../providers/currency_provider.dart';
 
@@ -695,16 +696,12 @@ class _SavingsGoalsScreenState extends State<SavingsGoalsScreen>
                   final amount = Decimal.tryParse(amountController.text);
 
                   if (name.isEmpty) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('请输入目标名称')),
-                    );
+                    AppSnack.info(dialogContext, '请输入目标名称');
                     return;
                   }
 
                   if (amount == null || amount <= Decimal.zero) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('请输入有效的目标金额')),
-                    );
+                    AppSnack.info(dialogContext, '请输入有效的目标金额');
                     return;
                   }
 
@@ -723,21 +720,11 @@ class _SavingsGoalsScreenState extends State<SavingsGoalsScreen>
                     if (!mounted) return;
                     Navigator.pop(context);
                     setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('目标创建成功'),
-                        backgroundColor: AppTheme.successColor,
-                      ),
-                    );
+                    AppSnack.success(context, '目标创建成功');
                   } catch (e) {
                     // WHY: await 之后组件可能已被销毁，使用 context 前须校验 mounted
                     if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('创建失败: $e'),
-                        backgroundColor: AppTheme.errorColor,
-                      ),
-                    );
+                    AppSnack.error(context, '创建失败: $e');
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -934,9 +921,7 @@ class _SavingsGoalsScreenState extends State<SavingsGoalsScreen>
             onPressed: () async {
               final amount = Decimal.tryParse(amountController.text);
               if (amount == null || amount <= Decimal.zero) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(content: Text('请输入有效的金额')),
-                );
+                AppSnack.info(dialogContext, '请输入有效的金额');
                 return;
               }
 
@@ -945,12 +930,7 @@ class _SavingsGoalsScreenState extends State<SavingsGoalsScreen>
               if (!mounted) return;
               Navigator.pop(context);
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('成功存入 ¥${amount.toStringAsFixed(2)}'),
-                  backgroundColor: AppTheme.successColor,
-                ),
-              );
+              AppSnack.success(context, '成功存入 ¥${amount.toStringAsFixed(2)}');
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.successColor,
@@ -1074,16 +1054,12 @@ class _SavingsGoalsScreenState extends State<SavingsGoalsScreen>
             onPressed: () async {
               final amount = Decimal.tryParse(amountController.text);
               if (amount == null || amount <= Decimal.zero) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(content: Text('请输入有效的金额')),
-                );
+                AppSnack.info(dialogContext, '请输入有效的金额');
                 return;
               }
 
               if (amount > goal.currentAmount) {
-                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                  const SnackBar(content: Text('提取金额不能超过当前余额')),
-                );
+                AppSnack.info(dialogContext, '提取金额不能超过当前余额');
                 return;
               }
 
@@ -1092,12 +1068,7 @@ class _SavingsGoalsScreenState extends State<SavingsGoalsScreen>
               if (!mounted) return;
               Navigator.pop(context);
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('成功提取 ¥${amount.toStringAsFixed(2)}'),
-                  backgroundColor: AppTheme.warningColor,
-                ),
-              );
+              AppSnack.success(context, '成功提取 ¥${amount.toStringAsFixed(2)}');
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.warningColor,

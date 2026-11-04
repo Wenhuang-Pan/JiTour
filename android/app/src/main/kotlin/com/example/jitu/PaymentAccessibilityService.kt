@@ -35,11 +35,6 @@ class PaymentAccessibilityService : AccessibilityService() {
             "支付成功", "付款成功", "转账成功", "支付完成", "扣款成功", "交易成功"
         )
 
-        // WHY: 收入类成功页关键词（收款/到账），与支出关键词分开判定收支方向
-        private val incomeSuccessKeywords = listOf(
-            "收款成功", "收款到账", "转账到账"
-        )
-
         /**
          * 检查无障碍服务是否已在系统设置中开启。
          *
@@ -84,8 +79,14 @@ class PaymentAccessibilityService : AccessibilityService() {
         val combined = textBuilder.toString()
         if (combined.isBlank()) return
 
-        // 命中支付/收款成功关键词才继续，O(k)，k 为关键词数量（常量级）
-        val isIncomePage = incomeSuccessKeywords.any { combined.contains(it) }
+        // WHY: v3.4.4 用户要求退款完全忽略——退款成功/退款中/退款失败页面
+        // 一律不弹窗也不记账，避免退款被误记为支出并打扰用户确认
+        if (AutoAccountingPlugin.isRefund(combined)) return
+
+        // WHY: 收支方向必须与通知通道共用 AutoAccountingPlugin.detectIncome，
+        // 否则只含「收款成功/收款到账」的页面会被本地关键词判成支出。
+        // O(k)，k 为关键词数量（常量级）
+        val isIncomePage = AutoAccountingPlugin.detectIncome(combined)
         val isSuccessPage =
             isIncomePage || successKeywords.any { combined.contains(it) }
         if (!isSuccessPage) return
