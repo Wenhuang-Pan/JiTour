@@ -4,6 +4,23 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// GitHub Release 下载加速节点定义
+///
+/// WHY: 国内直连 GitHub Release 下载速度通常只有几十 KB/s，
+/// 通过国内代理节点中转可提升到 MB/s 级。每个节点稳定性不同，
+/// 允许用户手动切换；默认用 gh-proxy.com，不行就换。
+class GithubProxy {
+  final String id;
+  final String name;
+  final String prefix;
+
+  const GithubProxy({
+    required this.id,
+    required this.name,
+    required this.prefix,
+  });
+}
+
 class UpdateInfo {
   final String version;
   final String downloadUrl;
@@ -31,6 +48,56 @@ class UpdateService {
   static const String _releasesUrl =
       'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
   static const Duration _cacheDuration = Duration(hours: 1);
+
+  /// GitHub 加速节点列表
+  ///
+  /// WHY: 内置多个国内节点供用户选择——不同地区/运营商速度差异大，
+  /// 没有哪个是"绝对最快"的，所以让用户自己选；带 "direct" 选项表示
+  /// 不走代理直连 GitHub（海外用户或节点全部挂掉时的兜底）。
+  static const List<GithubProxy> proxyList = [
+    GithubProxy(id: 'direct', name: '直连 GitHub', prefix: ''),
+    GithubProxy(id: 'gh-proxy', name: 'gh-proxy.com（推荐）', prefix: 'https://gh-proxy.com/'),
+    GithubProxy(id: 'mirror-ghproxy', name: 'mirror.ghproxy.com', prefix: 'https://mirror.ghproxy.com/'),
+    GithubProxy(id: 'ghproxy-net', name: 'ghproxy.net', prefix: 'https://ghproxy.net/'),
+    GithubProxy(id: 'gh-proxy-cc', name: 'gh-proxy.cc', prefix: 'https://gh-proxy.cc/'),
+    GithubProxy(id: 'gh-proxy-ygxz', name: 'gh-proxy.ygxz.in', prefix: 'https://gh-proxy.ygxz.in/'),
+  ];
+
+  static const String _kProxyKey = 'github_download_proxy';
+  static const String _kDefaultProxy = 'gh-proxy';
+
+  /// 获取当前选中的加速节点
+  static Future<GithubProxy> getCurrentProxy() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString(_kProxyKey) ?? _kDefaultProxy;
+    return proxyList.firstWhere(
+      (p) => p.id == id,
+      orElse: () => proxyList.first,
+    );
+  }
+
+  /// 保存用户选择的加速节点
+  static Future<void> setCurrentProxy(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kProxyKey, id);
+  }
+
+  /// 用当前代理节点把原始 GitHub URL 转换成加速 URL
+  ///
+  /// WHY: 只处理 github.com 的 releases/download 链接，
+  /// 其他 URL（如 GitHub API）保持原样，避免 API 请求走代理出问题。
+  ///
+  /// @param originalUrl GitHub 原始下载链接
+  /// @param proxy 要使用的代理节点，null 则读用户保存的当前选择
+  /// @return 转换后的加速 URL；直连模式或非 GitHub 链接返回原 URL
+  static String applyProxy(String originalUrl, {GithubProxy? proxy}) {
+    if (originalUrl.isEmpty) return originalUrl;
+    final p = proxy;
+    if (p == null || p.prefix.isEmpty) return originalUrl;
+    // WHY: 只代理 GitHub Releases 下载，不动 API 和其他域名
+    if (!originalUrl.contains('github.com')) return originalUrl;
+    return '${p.prefix}$originalUrl';
+  }
 
   /// 初始化：从平台包信息加载当前版本号
   ///

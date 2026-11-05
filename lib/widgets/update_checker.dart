@@ -22,6 +22,7 @@ class UpdateCheckerWidget extends StatefulWidget {
   @override
   State<UpdateCheckerWidget> createState() => _UpdateCheckerWidgetState();
 
+  // ignore: unused_element —— 保留给未来需要简化版对话框的场景复用
   static Widget _buildUpdateDialogContent(
     BuildContext context,
     UpdateInfo updateInfo,
@@ -361,6 +362,13 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
   String? _apkFilePath;
   bool _installLaunchFailed = false;
 
+  // WHY: 当前选中的 GitHub 加速节点——默认 gh-proxy.com，用户可在对话框内切换
+  GithubProxy _currentProxy = const GithubProxy(
+    id: 'gh-proxy',
+    name: 'gh-proxy.com（推荐）',
+    prefix: 'https://gh-proxy.com/',
+  );
+
   // WHY: Android 系统下载的进度轮询定时器；对话框关闭（dispose）时取消轮询，
   // 下载本身在系统层继续，下次打开对话框通过 initState 恢复现场
   Timer? _pollTimer;
@@ -371,10 +379,29 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
   @override
   void initState() {
     super.initState();
+    // WHY: 异步读取用户保存的加速节点选择，更新对话框显示；
+    // 默认值已在字段声明处给好，异步失败时不影响初始渲染
+    _loadProxy();
     if (_isSystemDownload) {
       WidgetsBinding.instance.addObserver(this);
       _restorePersistedDownload();
     }
+  }
+
+  Future<void> _loadProxy() async {
+    try {
+      final proxy = await UpdateService.getCurrentProxy();
+      if (mounted) {
+        setState(() => _currentProxy = proxy);
+      }
+    } catch (_) {
+      // WHY: 读取失败保持默认值即可，不阻塞 UI
+    }
+  }
+
+  Future<void> _switchProxy(GithubProxy proxy) async {
+    setState(() => _currentProxy = proxy);
+    await UpdateService.setCurrentProxy(proxy.id);
   }
 
   @override
@@ -454,8 +481,12 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
   /// Android 端：创建系统下载任务并持久化任务 ID
   Future<void> _startSystemDownload() async {
     try {
-      final id = await ApkDownloadService.startSystemDownload(
-          widget.updateInfo.downloadUrl);
+      // WHY: 用当前选中的加速节点转换 URL，提升国内下载速度
+      final downloadUrl = UpdateService.applyProxy(
+        widget.updateInfo.downloadUrl,
+        proxy: _currentProxy,
+      );
+      final id = await ApkDownloadService.startSystemDownload(downloadUrl);
       if (!mounted) return;
       _downloadId = id;
       final prefs = await SharedPreferences.getInstance();
@@ -542,8 +573,13 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
       return;
     }
     try {
-      final filePath = await ApkDownloadService.downloadApk(
+      // WHY: 桌面流式下载同样用代理加速
+      final downloadUrl = UpdateService.applyProxy(
         widget.updateInfo.downloadUrl,
+        proxy: _currentProxy,
+      );
+      final filePath = await ApkDownloadService.downloadApk(
+        downloadUrl,
         (received, total) {
           if (mounted) {
             setState(() {
@@ -641,8 +677,7 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
         ),
         contentPadding: const EdgeInsets.all(AppTheme.spaceLarge),
         content: switch (_phase) {
-          _DownloadPhase.ready => UpdateCheckerWidget._buildUpdateDialogContent(
-              context, widget.updateInfo),
+          _DownloadPhase.ready => _buildReadyWithProxy(context),
           _DownloadPhase.downloading => _buildDownloading(context),
           _DownloadPhase.done => _buildDone(context),
           _DownloadPhase.failed => _buildFailed(context),
@@ -803,6 +838,243 @@ class _UpdateActionDialogState extends State<_UpdateActionDialog>
             fontSize: AppTheme.textBodySmall,
             height: 1.5,
           ),
+        ),
+      ],
+    );
+  }
+
+  /// 构建 ready 阶段内容（更新信息 + 代理节点选择器）
+  ///
+  /// WHY: 在原更新内容底部加代理选择器——默认 gh-proxy.com 加速下载，
+  /// 用户如果觉得慢可以现场切换节点（国内不同运营商速度差异大），
+  /// 切换后立即保存到 SharedPreferences，下次更新自动用同样的节点。
+  Widget _buildReadyWithProxy(BuildContext context) {
+    final updateInfo = widget.updateInfo;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // --- 版本标题行（复用原样式） ---
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spaceSmall),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+              ),
+              child: const Icon(
+                Icons.system_update_rounded,
+                color: AppTheme.primaryColor,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: AppTheme.spaceMedium),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '发现新版本',
+                    style: TextStyle(
+                      fontSize: AppTheme.textTitleLarge,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTheme.spaceSmall,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.12),
+                      borderRadius:
+                          BorderRadius.circular(AppTheme.radiusFull),
+                    ),
+                    child: Text(
+                      'v${updateInfo.version}',
+                      style: const TextStyle(
+                        fontSize: AppTheme.textLabelMedium,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primaryColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spaceLarge),
+        // --- 更新内容 ---
+        const Text(
+          '更新内容',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: AppTheme.textBodyLarge,
+          ),
+        ),
+        const SizedBox(height: AppTheme.spaceSmall),
+        if (updateInfo.releaseNotes.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.all(AppTheme.spaceMedium),
+            decoration: BoxDecoration(
+              color: AppTheme.getSecondaryBackground(context),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+              border: Border.all(
+                color: AppTheme.getDividerColor(context),
+                width: 0.5,
+              ),
+            ),
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: SingleChildScrollView(
+              child: Text(
+                updateInfo.releaseNotes,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: AppTheme.textBodySmall,
+                  height: 1.6,
+                ),
+              ),
+            ),
+          )
+        else
+          Text(
+            '暂无更新说明',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: AppTheme.textBodySmall,
+            ),
+          ),
+        const SizedBox(height: AppTheme.spaceXSmall),
+        // --- 发布时间 ---
+        Row(
+          children: [
+            Icon(
+              Icons.calendar_today_rounded,
+              size: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppTheme.spaceXSmall),
+            Text(
+              '发布时间: ${UpdateCheckerWidget._formatDateStatic(updateInfo.releaseDate)}',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: AppTheme.textLabelSmall,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spaceMedium),
+        // --- 代理节点选择器（新增） ---
+        if (!kIsWeb) ...[
+          _buildProxySelector(context),
+          const SizedBox(height: AppTheme.spaceMedium),
+        ],
+        // --- 更新方式提示 ---
+        Container(
+          padding: const EdgeInsets.all(AppTheme.spaceSmall),
+          decoration: BoxDecoration(
+            color: (kIsWeb ? AppTheme.successColor : AppTheme.primaryColor)
+                .withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          ),
+          child: const Row(
+            children: [
+              Icon(
+                kIsWeb
+                    ? Icons.check_circle_rounded
+                    : Icons.download_rounded,
+                color: kIsWeb ? AppTheme.successColor : AppTheme.primaryColor,
+                size: 16,
+              ),
+              SizedBox(width: AppTheme.spaceXSmall),
+              Expanded(
+                child: Text(
+                  kIsWeb
+                      ? 'Web 应用自动更新，无需重装，数据安全保留'
+                      : '点击"立即更新"将在应用内下载并调起安装，记账数据自动保留',
+                  style: TextStyle(
+                    color: kIsWeb
+                        ? AppTheme.successColor
+                        : AppTheme.primaryColor,
+                    fontSize: AppTheme.textLabelMedium,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 加速节点选择器
+  ///
+  /// WHY: Wrap + ChoiceChip 让用户在对话框内直接切换——
+  /// 选完立即保存，下次更新/浏览器下载都用这个节点。
+  Widget _buildProxySelector(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.speed_rounded,
+              size: 14,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: AppTheme.spaceXSmall),
+            Text(
+              '下载加速节点',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: AppTheme.textBodySmall,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(width: AppTheme.spaceXSmall),
+            Expanded(
+              child: Text(
+                '选一个快的，不行就换',
+                style: TextStyle(
+                  fontSize: AppTheme.textLabelSmall,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spaceSmall),
+        Wrap(
+          spacing: AppTheme.spaceXSmall,
+          runSpacing: AppTheme.spaceXSmall,
+          children: UpdateService.proxyList.map((proxy) {
+            final selected = _currentProxy.id == proxy.id;
+            return ChoiceChip(
+              label: Text(
+                proxy.name,
+                style: TextStyle(
+                  fontSize: AppTheme.textLabelSmall,
+                  fontWeight:
+                      selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              selected: selected,
+              onSelected: (_) => _switchProxy(proxy),
+              selectedColor: AppTheme.primaryColor.withValues(alpha: 0.15),
+              checkmarkColor: AppTheme.primaryColor,
+              side: BorderSide(
+                color: selected
+                    ? AppTheme.primaryColor.withValues(alpha: 0.5)
+                    : Theme.of(context).colorScheme.outlineVariant,
+              ),
+            );
+          }).toList(),
         ),
       ],
     );
