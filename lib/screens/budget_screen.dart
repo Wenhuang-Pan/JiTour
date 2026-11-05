@@ -1406,7 +1406,9 @@ class _BudgetScreenState extends State<BudgetScreen> {
   // 储蓄部分
   Widget _buildSavingsSection() {
     final goals = SavingsGoalService.getActiveGoals();
-    final totalBalance = AccountService.getTotalBalance();
+    // WHY: 储蓄目标对比口径为净资产（总资产-总负债），
+    // 避免负债账户余额虚增可用资产
+    final totalBalance = AccountService.getNetAssets();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

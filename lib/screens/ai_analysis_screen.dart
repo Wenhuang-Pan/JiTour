@@ -7,11 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 
 import '../services/ai_analysis_service.dart';
-import '../services/file_save_service.dart';
-import '../services/image_share_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_snack.dart';
 import '../widgets/markdown_view.dart';
+import 'image_preview_screen.dart';
 
 /// AI 账单分析页面
 ///
@@ -44,6 +43,12 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
   /// 是否正在导出图片（避免长文本编码期间重复点击）
   bool _isExporting = false;
 
+  /// 当前选中的时间范围（默认本月）
+  _TimeRangeOption _rangeOption = _TimeRangeOption.thisMonth;
+
+  /// 自定义区间的起止日期（仅选择「自定义」时使用）
+  DateTimeRange? _customRange;
+
   /// 预设分析模板列表
   static const List<_TemplateDef> _templates = [
     _TemplateDef(
@@ -66,6 +71,89 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
     ),
   ];
 
+  /// 当前时间范围的展示文案（含具体日期）
+  String get _rangeLabel {
+    final (DateTime start, DateTime end) = _resolveRange();
+    final String base = switch (_rangeOption) {
+      _TimeRangeOption.thisMonth => '${start.year}年${start.month}月',
+      _TimeRangeOption.lastMonth => '${start.year}年${start.month}月（上月）',
+      _TimeRangeOption.last3Months => '近3个月',
+      _TimeRangeOption.last6Months => '近6个月',
+      _TimeRangeOption.thisYear => '${start.year}年全年',
+      _TimeRangeOption.custom => '自定义',
+    };
+    return '$base（${DateFormat('yyyy/M/d').format(start)} ~ ${DateFormat('yyyy/M/d').format(end)}）';
+  }
+
+  /// 将当前选项解析为具体起止日期
+  ///
+  /// WHY: 结束时间统一截到当天 23:59:59，保证跨日的边界交易被纳入
+  (DateTime, DateTime) _resolveRange() {
+    final DateTime now = DateTime.now();
+    final DateTime endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
+    switch (_rangeOption) {
+      case _TimeRangeOption.thisMonth:
+        return (DateTime(now.year, now.month, 1), endOfDay);
+      case _TimeRangeOption.lastMonth:
+        final DateTime firstOfMonth = DateTime(now.year, now.month, 1);
+        return (
+          DateTime(now.year, now.month - 1, 1),
+          firstOfMonth.subtract(const Duration(seconds: 1)),
+        );
+      case _TimeRangeOption.last3Months:
+        return (DateTime(now.year, now.month - 2, 1), endOfDay);
+      case _TimeRangeOption.last6Months:
+        return (DateTime(now.year, now.month - 5, 1), endOfDay);
+      case _TimeRangeOption.thisYear:
+        return (DateTime(now.year, 1, 1), endOfDay);
+      case _TimeRangeOption.custom:
+        final DateTimeRange? range = _customRange;
+        if (range != null) {
+          return (
+            range.start,
+            DateTime(range.end.year, range.end.month, range.end.day, 23, 59, 59),
+          );
+        }
+        return (DateTime(now.year, now.month, 1), endOfDay);
+    }
+  }
+
+  /// 选择自定义日期区间
+  Future<void> _pickCustomRange() async {
+    final DateTime now = DateTime.now();
+    final DateTimeRange? picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000, 1, 1),
+      lastDate: now,
+      initialDateRange: _customRange ??
+          DateTimeRange(start: DateTime(now.year, now.month, 1), end: now),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _rangeOption = _TimeRangeOption.custom;
+        _customRange = picked;
+        // WHY: 换区间后旧结果口径已失效，清空避免误读
+        _result = null;
+        _error = null;
+      });
+    }
+  }
+
+  /// 切换预设时间范围
+  ///
+  /// @param option 预设范围选项
+  void _selectRange(_TimeRangeOption option) {
+    if (option == _TimeRangeOption.custom) {
+      _pickCustomRange();
+      return;
+    }
+    setState(() {
+      _rangeOption = option;
+      _result = null;
+      _error = null;
+    });
+  }
+
   /// 执行 AI 分析。
   ///
   /// @param template 选中的分析模板。
@@ -78,7 +166,13 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
     });
 
     try {
-      final text = await AiAnalysisService.analyze(template: template);
+      final (DateTime start, DateTime end) = _resolveRange();
+      final text = await AiAnalysisService.analyze(
+        template: template,
+        startDate: start,
+        endDate: end,
+        periodLabel: _rangeLabel,
+      );
       if (mounted) {
         setState(() {
           _result = text;
@@ -111,14 +205,12 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
     return '账单分析';
   }
 
-  /// 将分析结果卡片导出为 PNG 图片
+  /// 将分析结果卡片导出为 PNG 图片：生成后跳转预览页，由用户选择保存或分享
   ///
   /// WHY: 用 RepaintBoundary.toImage 直接重放已渲染的 Markdown 结果，
-  /// 无需引入额外截图依赖；生成后按 [share] 决定保存本地或调起系统分享
-  /// 面板（Android 分享面板含微信入口）。
-  ///
-  /// @param share true 调起系统分享面板；false 保存到本地
-  Future<void> _exportResultImage({required bool share}) async {
+  /// 无需引入额外截图依赖；v3.5.0 起改为「先预览再决定」流程，
+  /// 保存/分享交互统一收敛到 ImagePreviewScreen
+  Future<void> _exportResultImage() async {
     if (_isExporting) return;
     final RenderRepaintBoundary? boundary =
         _resultKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
@@ -150,29 +242,17 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
       final String fileName =
           'jitu_ai_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}.png';
 
-      if (share) {
-        final bool ok = await ImageShareService.sharePngBytes(
-          bytes,
-          fileName,
-          subject: '记途 AI 账单分析',
-        );
-        if (!mounted) return;
-        _showSnack(
-          ok ? '已调起分享面板，可选择微信发送' : '分享失败：当前平台不支持分享',
-          isError: !ok,
-        );
-      } else {
-        final String? savedPath = await FileSaveService.saveBytes(
-          bytes,
-          fileName,
-          dialogTitle: '保存分析结果图片',
-          allowedExtensions: ['png'],
-        );
-        if (!mounted) return;
-        if (savedPath != null) {
-          _showSnack('图片已保存：$savedPath', isError: false);
-        }
-      }
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ImagePreviewScreen(
+            imageBytes: bytes,
+            fileName: fileName,
+            shareSubject: '记途 AI 账单分析',
+            saveDialogTitle: '保存分析结果图片',
+          ),
+        ),
+      );
     } catch (e) {
       // WHY: 异常分支在 await 之后，使用 context 前须校验 mounted
       if (!mounted) return;
@@ -234,6 +314,10 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
               ),
             ),
             const SizedBox(height: AppTheme.spaceLarge),
+
+            // 时间范围选择（默认本月；切换后需重新选择模板触发分析）
+            _buildRangeSelector(context),
+            const SizedBox(height: AppTheme.spaceMedium),
 
             // 模板卡片列表
             ..._templates.map((t) => _buildTemplateCard(context, t)),
@@ -389,6 +473,70 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
     );
   }
 
+  /// 构建时间范围选择器。
+  ///
+  /// WHY: AI 分析数据默认当月，用户可切换预设范围或自定义区间；
+  /// 选择器为横向滚动 Chip，避免小屏溢出
+  ///
+  /// @param context 构建上下文。
+  /// @return 时间范围选择器 Widget。
+  Widget _buildRangeSelector(BuildContext context) {
+    final Color primary = AppTheme.getPrimaryColor(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.date_range_rounded, size: 16, color: primary),
+            const SizedBox(width: AppTheme.spaceXSmall),
+            Text(
+              '数据范围',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.spaceSmall),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: _TimeRangeOption.values.map((option) {
+              final bool isSelected = option == _rangeOption;
+              return Padding(
+                padding: const EdgeInsets.only(right: AppTheme.spaceSmall),
+                child: ChoiceChip(
+                  label: Text(option.label),
+                  selected: isSelected,
+                  onSelected: _isLoading ? null : (_) => _selectRange(option),
+                  selectedColor: primary.withValues(alpha: 0.15),
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: isSelected ? primary : AppTheme.neutral600,
+                  ),
+                  side: BorderSide(
+                    color: isSelected ? primary : AppTheme.neutral200,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: AppTheme.spaceXSmall),
+        Text(
+          _rangeLabel,
+          style: const TextStyle(
+            fontSize: 12,
+            color: AppTheme.neutral500,
+          ),
+        ),
+      ],
+    );
+  }
+
   /// 构建分析结果展示。
   ///
   /// WHY: 操作按钮放在 RepaintBoundary 之外，导出的图片只包含品牌头部
@@ -422,17 +570,9 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
             ),
             const Spacer(),
             IconButton(
-              tooltip: '保存图片到本地',
-              onPressed: _isExporting
-                  ? null
-                  : () => _exportResultImage(share: false),
-              icon: const Icon(Icons.download_rounded),
-            ),
-            IconButton(
-              tooltip: '分享图片（可发送到微信）',
-              onPressed:
-                  _isExporting ? null : () => _exportResultImage(share: true),
-              icon: const Icon(Icons.share_rounded),
+              tooltip: '导出为图片（先预览）',
+              onPressed: _isExporting ? null : _exportResultImage,
+              icon: const Icon(Icons.image_rounded),
             ),
           ],
         ),
@@ -485,7 +625,7 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '生成时间 ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}',
+                  '数据范围 $_rangeLabel · 生成时间 ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppTheme.neutral500,
@@ -511,6 +651,32 @@ class _AiAnalysisScreenState extends State<AiAnalysisScreen> {
       ],
     );
   }
+}
+
+/// AI 分析数据的时间范围选项
+enum _TimeRangeOption {
+  /// 本月（默认）
+  thisMonth('本月'),
+
+  /// 上月
+  lastMonth('上月'),
+
+  /// 近3个月
+  last3Months('近3个月'),
+
+  /// 近6个月
+  last6Months('近6个月'),
+
+  /// 本年（快捷键）
+  thisYear('本年'),
+
+  /// 自定义区间
+  custom('自定义');
+
+  /// 选项展示文案
+  final String label;
+
+  const _TimeRangeOption(this.label);
 }
 
 /// 分析模板定义

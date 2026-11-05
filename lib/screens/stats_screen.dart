@@ -14,12 +14,11 @@ import '../services/database_service.dart';
 import '../services/account_service.dart';
 import '../services/tag_service.dart';
 import '../services/stats_service.dart';
-import '../services/image_share_service.dart';
-import '../services/file_save_service.dart';
 import '../services/ai_config_service.dart';
 import '../utils/icon_library.dart';
 import '../widgets/comparison_card.dart';
 import 'ai_analysis_screen.dart';
+import 'image_preview_screen.dart';
 
 class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
@@ -111,14 +110,9 @@ class _StatsScreenState extends State<StatsScreen> {
             onPressed: _openAiAnalysis,
           ),
           IconButton(
-            icon: const Icon(Icons.download_rounded),
-            tooltip: '保存报表图片',
-            onPressed: () => _exportStatsImage(share: false),
-          ),
-          IconButton(
-            icon: const Icon(Icons.share_rounded),
-            tooltip: '分享报表图片',
-            onPressed: () => _exportStatsImage(share: true),
+            icon: const Icon(Icons.image_rounded),
+            tooltip: '导出报表图片（先预览）',
+            onPressed: _exportStatsImage,
           ),
           // WHY: 部分设备屏幕右缘存在挖孔/刘海 inset，AppBar 只避让顶部
           // 不避让横向，导致最右侧按钮被系统遮挡（v3.4.1 用户反馈统计页
@@ -382,15 +376,14 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  /// 导出当前统计报表为 PNG 长图，并按 [share] 分发：保存到本地或调起系统分享
+  /// 导出统计报表为 PNG 长图，生成后跳转预览页，由用户选择保存或分享
   ///
   /// WHY: RepaintBoundary.toImage 会完整重放边界内绘制内容（含屏外部分），
   /// 适合生成长截图；pixelRatio 决定清晰度，但报表很长时面积平方放大，
   /// 需按总像素上限动态收敛，防止超大位图导致 OOM。
-  /// Web 平台由条件导出桩返回 false，提示不支持。
-  ///
-  /// @param share true 调起系统分享面板（可分享到微信）；false 保存到本地
-  Future<void> _exportStatsImage({required bool share}) async {
+  /// v3.5.0 起导出流程改为「先预览再决定」，避免盲目保存；
+  /// 保存/分享交互统一收敛到 ImagePreviewScreen。
+  Future<void> _exportStatsImage() async {
     final boundary = _repaintKey.currentContext?.findRenderObject()
         as RenderRepaintBoundary?;
     if (boundary == null) {
@@ -398,15 +391,12 @@ class _StatsScreenState extends State<StatsScreen> {
       return;
     }
 
-    // WHY: 分享走临时文件 + 系统面板，需短暂遮罩避免用户重复点击；
-    // 保存本地会弹出系统文件选择器，遮罩会与其冲突，故只在分享时展示
-    if (share) {
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => const Center(child: CircularProgressIndicator()),
-      );
-    }
+    // 长图编码可能耗时，弹遮罩避免用户重复点击
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(child: CircularProgressIndicator()),
+    );
 
     try {
       // WHY: 输出总像素限制在约 1600 万（RGBA 缓冲约 64MB），
@@ -432,36 +422,22 @@ class _StatsScreenState extends State<StatsScreen> {
 
       // WHY: await 之后组件可能已销毁，pop 与使用 context 前须校验 mounted
       if (!mounted) return;
+      Navigator.of(context).pop();
 
-      if (share) {
-        final success = await ImageShareService.sharePngBytes(
-          bytes,
-          fileName,
-          subject: '记途统计报表',
-        );
-        if (!mounted) return;
-        Navigator.of(context).pop();
-        if (!success) {
-          _showSnack('当前平台不支持分享');
-        } else {
-          _showSnack('已调起分享面板，可选择微信发送', isError: false);
-        }
-      } else {
-        final savedPath = await FileSaveService.saveBytes(
-          bytes,
-          fileName,
-          dialogTitle: '保存统计报表图片',
-          allowedExtensions: ['png'],
-        );
-        if (!mounted) return;
-        if (savedPath != null) {
-          _showSnack('图片已保存：$savedPath', isError: false);
-        }
-      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ImagePreviewScreen(
+            imageBytes: bytes,
+            fileName: fileName,
+            shareSubject: '记途统计报表',
+            saveDialogTitle: '保存统计报表图片',
+          ),
+        ),
+      );
     } catch (e) {
       // WHY: 异常分支同样在 await 之后，pop 前须校验 mounted
       if (!mounted) return;
-      if (share && Navigator.of(context).canPop()) {
+      if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
       _showSnack('导出失败: $e');
@@ -1943,14 +1919,18 @@ class _StatsScreenState extends State<StatsScreen> {
 
   // 账户分布饼图
   Widget _buildAccountDistribution(BuildContext context) {
-    final accounts = AccountService.getActiveAccounts();
+    // WHY: 账户分布展示「资产构成」，负债账户（欠款）不纳入资产占比，
+    // 否则负债余额会稀释资产份额，口径与资产页一致
+    final accounts = AccountService.getActiveAccounts()
+        .where((a) => !a.isLiability)
+        .toList();
     if (accounts.isEmpty) return const SizedBox.shrink();
 
     // 按账户余额排序
     final sortedAccounts = accounts.toList()
       ..sort((a, b) => b.currentBalance.compareTo(a.currentBalance));
 
-    final totalBalance = AccountService.getTotalBalance();
+    final totalBalance = AccountService.getTotalAssets();
     if (totalBalance <= Decimal.zero) return const SizedBox.shrink();
 
     return Column(

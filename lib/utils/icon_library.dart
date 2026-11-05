@@ -11,6 +11,13 @@ class IconLibrary {
     Icons.phone_rounded,
     Icons.home_rounded,
     Icons.car_rental_rounded,
+    // v3.5.0 资产清单新增账户类型图标
+    Icons.credit_score_rounded,
+    Icons.handshake_rounded,
+    Icons.credit_card_off_rounded,
+    Icons.foundation_rounded,
+    Icons.elderly_rounded,
+    Icons.show_chart_rounded,
   ];
 
   static const List<String> accountIconNames = [
@@ -23,6 +30,13 @@ class IconLibrary {
     '话费',
     '房贷',
     '车贷',
+    // v3.5.0 资产清单新增账户类型图标名
+    '信用卡',
+    '借款',
+    '负债',
+    '公积金',
+    '养老金',
+    '股票',
   ];
 
   static const List<IconData> incomeIcons = [
@@ -86,6 +100,17 @@ class IconLibrary {
     Icons.local_parking_rounded,
     Icons.local_shipping_rounded,
     Icons.local_florist_rounded,
+    // v3.5.0 支出图标扩容：理发美容/奶茶/转账等高频场景
+    Icons.content_cut_rounded,
+    Icons.emoji_food_beverage_rounded,
+    Icons.swap_horiz_rounded,
+    Icons.wifi_rounded,
+    Icons.smoking_rooms_rounded,
+    Icons.pets_rounded,
+    Icons.child_care_rounded,
+    Icons.movie_rounded,
+    Icons.flight_rounded,
+    Icons.laptop_rounded,
   ];
 
   static const List<String> expenseCategoryNames = [
@@ -111,6 +136,17 @@ class IconLibrary {
     '停车费',
     '快递',
     '鲜花',
+    // v3.5.0 支出图标扩容：与上方图标一一对应
+    '理发美容',
+    '奶茶咖啡',
+    '转账',
+    '话费网费',
+    '烟酒',
+    '宠物',
+    '母婴',
+    '电影娱乐',
+    '旅行',
+    '数码',
   ];
 
   static List<IconData> getAllIcons() {

@@ -88,13 +88,17 @@ class AiAnalysisService {
   /// WHY: 主入口方法，完成「取数 → 脱敏聚合 → 构造 Prompt → 调用 API → 解析结果」全流程。
   ///
   /// @param template 分析模板类型。
-  /// @param days 分析天数（默认 30 天）。
+  /// @param startDate 统计起始日期（含），null 时默认本月 1 号。
+  /// @param endDate 统计截止日期（含），null 时默认当前时间。
+  /// @param periodLabel 时间范围展示文案（如「2026年11月」），null 时按区间自动生成。
   /// @param client 可选的 http.Client，用于测试时注入 mock。
   /// @return AI 分析的文本结果。
   /// @throws AiAnalysisException 未配置 Key、网络失败、Key 无效等场景。
   static Future<String> analyze({
     AnalysisTemplate template = AnalysisTemplate.expenseStructure,
-    int days = 30,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? periodLabel,
     http.Client? client,
   }) async {
     // 1. 检查 API Key 是否配置
@@ -106,8 +110,13 @@ class AiAnalysisService {
       );
     }
 
-    // 2. 获取并脱敏账单数据
-    final summary = _buildBillSummary(days);
+    // 2. 获取并脱敏账单数据（默认当月）
+    final DateTime now = DateTime.now();
+    final DateTime effectiveEnd = endDate ?? now;
+    final DateTime effectiveStart =
+        startDate ?? DateTime(now.year, now.month, 1);
+    final summary = _buildBillSummary(effectiveStart, effectiveEnd,
+        periodLabel: periodLabel);
 
     // 3. 构造 Prompt
     final prompt = _buildPrompt(template, summary);
@@ -127,12 +136,17 @@ class AiAnalysisService {
   /// WHY: 仅聚合分类维度的金额统计，不包含商户名、账户名等敏感信息。
   /// 时间复杂度：O(n)，n 为交易条数。
   ///
-  /// @param days 统计天数。
+  /// @param startDate 统计起始日期（含）。
+  /// @param endDate 统计截止日期（含）。
+  /// @param periodLabel 时间范围展示文案，null 时自动生成「yyyy/M/d ~ yyyy/M/d」。
   /// @return 脱敏的汇总数据 Map。
-  static Map<String, Object> _buildBillSummary(int days) {
-    final now = DateTime.now();
-    final startDate = now.subtract(Duration(days: days));
-    final transactions = DatabaseService.getTransactionsInRange(startDate, now);
+  static Map<String, Object> _buildBillSummary(
+    DateTime startDate,
+    DateTime endDate, {
+    String? periodLabel,
+  }) {
+    final transactions =
+        DatabaseService.getTransactionsInRange(startDate, endDate);
 
     final expenseTotal = StatsService.calculateTotal(transactions, false);
     final incomeTotal = StatsService.calculateTotal(transactions, true);
@@ -148,6 +162,8 @@ class AiAnalysisService {
         maxExpense = t.amount;
       }
     }
+    // WHY: 日均按区间实际天数计算（至少 1 天，防止除零）
+    final int days = endDate.difference(startDate).inDays + 1;
     // WHY: 用 if-else 而非三元，避免 Dart 对 Decimal 运算符返回类型推断为 Object
     Decimal dailyAvg;
     if (days > 0) {
@@ -158,7 +174,8 @@ class AiAnalysisService {
     }
 
     return <String, Object>{
-      'period': '近$days天',
+      'period': periodLabel ??
+          '${startDate.year}/${startDate.month}/${startDate.day} ~ ${endDate.year}/${endDate.month}/${endDate.day}',
       'total_income': incomeTotal.toStringAsFixed(2),
       'total_expense': expenseTotal.toStringAsFixed(2),
       'expense_by_category': expenseByCategory.map<String, String>(

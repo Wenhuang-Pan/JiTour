@@ -95,6 +95,7 @@ class AccountService {
     required String iconName,
     required int colorValue,
     Decimal? initialBalance,
+    AccountType type = AccountType.normal,
   }) async {
     final account = Account(
       id: _uuid.v4(),
@@ -104,6 +105,7 @@ class AccountService {
       initialBalance: initialBalance ?? Decimal.zero,
       currentBalance: initialBalance ?? Decimal.zero,
       sortOrder: getAllAccounts().length,
+      typeIndex: type.index,
     );
 
     await box.put(account.id, account);
@@ -161,9 +163,41 @@ class AccountService {
     return account?.currentBalance ?? Decimal.zero;
   }
 
+  /// 获取总资产余额（负债账户也直接相加，负余额自然抵扣）
   static Decimal getTotalBalance() {
     return getActiveAccounts()
         .fold(Decimal.zero, (sum, account) => sum + account.currentBalance);
+  }
+
+  /// 获取总资产（不含负债账户）
+  ///
+  /// WHY: 资产清单口径：净资产 = 总资产 - 总负债，
+  /// 负债账户余额表示欠款金额，单独汇总展示
+  static Decimal getTotalAssets() {
+    return getActiveAccounts()
+        .where((a) => !a.isLiability)
+        .fold(Decimal.zero, (sum, account) => sum + account.currentBalance);
+  }
+
+  /// 获取总负债（负债账户余额之和）
+  static Decimal getTotalLiabilities() {
+    return getActiveAccounts()
+        .where((a) => a.isLiability)
+        .fold(Decimal.zero, (sum, account) => sum + account.currentBalance);
+  }
+
+  /// 获取净资产（总资产 - 总负债）
+  static Decimal getNetAssets() {
+    return getTotalAssets() - getTotalLiabilities();
+  }
+
+  /// 按类型分组获取活跃账户（key 为 AccountType）
+  static Map<AccountType, List<Account>> getActiveAccountsByType() {
+    final result = <AccountType, List<Account>>{};
+    for (final account in getActiveAccounts()) {
+      result.putIfAbsent(account.type, () => []).add(account);
+    }
+    return result;
   }
 
   // 账户间转账

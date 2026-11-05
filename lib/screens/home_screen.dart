@@ -124,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
               NavigationDestination(
                 icon: Icon(Icons.account_balance_outlined, size: 24),
                 selectedIcon: Icon(Icons.account_balance_rounded, size: 26),
-                label: '账户',
+                label: '资产',
               ),
             ],
           ),

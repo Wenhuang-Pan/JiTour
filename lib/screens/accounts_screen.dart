@@ -17,11 +17,20 @@ import 'account_detail_screen.dart';
 class AccountsScreen extends StatelessWidget {
   const AccountsScreen({super.key});
 
+  /// 资产清单的分组展示顺序（负债组固定最后）
+  static const List<AccountType> _orderedTypes = [
+    AccountType.normal,
+    AccountType.providentFund,
+    AccountType.pension,
+    AccountType.stock,
+    AccountType.liability,
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('账户'),
+        title: const Text('资产'),
         elevation: 0,
         actions: [
           IconButton(
@@ -59,26 +68,46 @@ class AccountsScreen extends StatelessWidget {
       body: ValueListenableBuilder(
         valueListenable: DatabaseService.accounts.listenable(),
         builder: (context, Box<Account> box, _) {
-          final accounts = AccountService.getActiveAccounts();
-          final totalBalance = AccountService.getTotalBalance();
+          final grouped = AccountService.getActiveAccountsByType();
+          final totalAssets = AccountService.getTotalAssets();
+          final totalLiabilities = AccountService.getTotalLiabilities();
+          final netAssets = AccountService.getNetAssets();
+          final accountCount = AccountService.getActiveAccounts().length;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(AppTheme.spaceLarge),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildTotalBalanceCard(context, totalBalance),
+                _buildNetAssetCard(
+                  context,
+                  netAssets,
+                  totalAssets,
+                  totalLiabilities,
+                  accountCount,
+                ),
                 const SizedBox(height: AppTheme.spaceXLarge),
-                _buildSectionTitle(context, '账户列表', '各账户余额详情'),
+                _buildSectionTitle(context, '资产清单', '按账户类型分组展示'),
                 const SizedBox(height: AppTheme.spaceMedium),
-                if (accounts.isEmpty)
+                if (grouped.isEmpty)
                   _buildEmptyState(context)
                 else
-                  ...accounts.map((account) => Padding(
-                        padding:
-                            const EdgeInsets.only(bottom: AppTheme.spaceSmall),
-                        child: _buildAccountCard(context, account),
-                      )),
+                  // WHY: 资产清单按「资产 → 负债」分组展示，负债组固定在最后，
+                  // 符合先净资产后欠款的阅读习惯
+                  ..._orderedTypes
+                      .where((type) => (grouped[type] ?? []).isNotEmpty)
+                      .expand((type) {
+                    final accounts = grouped[type]!;
+                    return [
+                      _buildTypeHeader(context, type, accounts),
+                      ...accounts.map((account) => Padding(
+                            padding: const EdgeInsets.only(
+                                bottom: AppTheme.spaceSmall),
+                            child: _buildAccountCard(context, account),
+                          )),
+                      const SizedBox(height: AppTheme.spaceMedium),
+                    ];
+                  }),
                 const SizedBox(height: AppTheme.spaceXLarge),
                 _buildQuickActions(context),
                 const SizedBox(height: AppTheme.spaceXLarge),
@@ -100,7 +129,13 @@ class AccountsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTotalBalanceCard(BuildContext context, Decimal totalBalance) {
+  Widget _buildNetAssetCard(
+    BuildContext context,
+    Decimal netAssets,
+    Decimal totalAssets,
+    Decimal totalLiabilities,
+    int accountCount,
+  ) {
     return Container(
       padding: const EdgeInsets.all(AppTheme.spaceXLarge),
       decoration: BoxDecoration(
@@ -126,7 +161,7 @@ class AccountsScreen extends StatelessWidget {
               ),
               const SizedBox(width: AppTheme.spaceMedium),
               const Text(
-                '总资产',
+                '净资产',
                 style: TextStyle(
                   fontSize: AppTheme.textBodyLarge,
                   fontWeight: FontWeight.w500,
@@ -141,7 +176,7 @@ class AccountsScreen extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: totalBalance >= Decimal.zero
+                  color: netAssets >= Decimal.zero
                       ? AppTheme.successColor.withValues(alpha: 0.25)
                       : AppTheme.errorColor.withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(AppTheme.radiusFull),
@@ -150,7 +185,7 @@ class AccountsScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      totalBalance >= Decimal.zero
+                      netAssets >= Decimal.zero
                           ? Icons.trending_up_rounded
                           : Icons.trending_down_rounded,
                       size: 12,
@@ -158,7 +193,7 @@ class AccountsScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 2),
                     Text(
-                      totalBalance >= Decimal.zero ? '资产健康' : '负债状态',
+                      netAssets >= Decimal.zero ? '资产健康' : '负债状态',
                       style: const TextStyle(
                         fontSize: AppTheme.textLabelSmall,
                         fontWeight: FontWeight.w600,
@@ -172,7 +207,7 @@ class AccountsScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppTheme.spaceLarge),
           Text(
-            '¥${totalBalance.toStringAsFixed(2)}',
+            '¥${netAssets.toStringAsFixed(2)}',
             style: const TextStyle(
               fontSize: 44,
               fontWeight: FontWeight.w800,
@@ -183,12 +218,108 @@ class AccountsScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppTheme.spaceXSmall),
           Text(
-            '共 ${AccountService.getActiveAccounts().length} 个账户',
+            '共 $accountCount 个账户',
             style: TextStyle(
               fontSize: AppTheme.textBodySmall,
               color: Colors.white.withValues(alpha: 0.85),
               fontWeight: FontWeight.w500,
             ),
+          ),
+          const SizedBox(height: AppTheme.spaceLarge),
+          // WHY: 净资产 = 总资产 - 总负债，明细行帮助用户理解口径
+          Row(
+            children: [
+              Expanded(
+                child: _buildAssetSummaryItem(
+                  '总资产',
+                  '¥${totalAssets.toStringAsFixed(2)}',
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 32,
+                color: Colors.white.withValues(alpha: 0.25),
+              ),
+              Expanded(
+                child: _buildAssetSummaryItem(
+                  '总负债',
+                  '¥${totalLiabilities.toStringAsFixed(2)}',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 汇总卡片内的资产/负债小项
+  ///
+  /// @param label 名称（总资产/总负债）
+  /// @param value 金额文本
+  Widget _buildAssetSummaryItem(String label, String value) {
+    return Column(
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: AppTheme.textLabelSmall,
+            color: Colors.white.withValues(alpha: 0.75),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: AppTheme.textBodyLarge,
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 资产清单分组标题（含组内合计金额）
+  ///
+  /// @param context 构建上下文
+  /// @param type 账户类型
+  /// @param accounts 组内账户列表
+  Widget _buildTypeHeader(
+      BuildContext context, AccountType type, List<Account> accounts) {
+    // O(n)：组内账户数量极少（<20），直接求和
+    final Decimal subtotal = accounts.fold(
+        Decimal.zero, (sum, account) => sum + account.currentBalance);
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: AppTheme.spaceSmall,
+        bottom: AppTheme.spaceSmall,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: BoxDecoration(
+              color: AppTheme.getPrimaryColor(context),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: AppTheme.spaceSmall),
+          Text(
+            type.label,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          const Spacer(),
+          Text(
+            '¥${subtotal.toStringAsFixed(2)}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.neutral500,
+                  fontWeight: FontWeight.w600,
+                ),
           ),
         ],
       ),
@@ -269,7 +400,7 @@ class AccountsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '初始余额: ¥${account.initialBalance.toStringAsFixed(2)}',
+                      '${account.type.label} · 初始: ¥${account.initialBalance.toStringAsFixed(2)}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: AppTheme.neutral500,
                           ),
@@ -287,9 +418,15 @@ class AccountsScreen extends StatelessWidget {
                       fontSize: AppTheme.textTitleLarge,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.4,
-                      color: account.currentBalance >= Decimal.zero
-                          ? AppTheme.successColor
-                          : AppTheme.errorColor,
+                      // WHY: 负债账户正余额代表欠款，用红色直观警示；
+                      // 非负债账户保持原有的正负配色逻辑
+                      color: account.isLiability
+                          ? (account.currentBalance > Decimal.zero
+                              ? AppTheme.errorColor
+                              : AppTheme.successColor)
+                          : (account.currentBalance >= Decimal.zero
+                              ? AppTheme.successColor
+                              : AppTheme.errorColor),
                     ),
                   ),
                   const SizedBox(height: AppTheme.spaceXSmall),
@@ -299,20 +436,34 @@ class AccountsScreen extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: (account.currentBalance >= Decimal.zero
-                              ? AppTheme.successColor
-                              : AppTheme.errorColor)
+                      color: (account.isLiability
+                              ? (account.currentBalance > Decimal.zero
+                                  ? AppTheme.errorColor
+                                  : AppTheme.successColor)
+                              : (account.currentBalance >= Decimal.zero
+                                  ? AppTheme.successColor
+                                  : AppTheme.errorColor))
                           .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(AppTheme.radiusFull),
                     ),
                     child: Text(
-                      account.currentBalance >= Decimal.zero ? '正常' : '透支',
+                      account.isLiability
+                          ? (account.currentBalance > Decimal.zero
+                              ? '欠款'
+                              : '已还清')
+                          : (account.currentBalance >= Decimal.zero
+                              ? '正常'
+                              : '透支'),
                       style: TextStyle(
                         fontSize: AppTheme.textLabelSmall,
                         fontWeight: FontWeight.w600,
-                        color: account.currentBalance >= Decimal.zero
-                            ? AppTheme.successColor
-                            : AppTheme.errorColor,
+                        color: account.isLiability
+                            ? (account.currentBalance > Decimal.zero
+                                ? AppTheme.errorColor
+                                : AppTheme.successColor)
+                            : (account.currentBalance >= Decimal.zero
+                                ? AppTheme.successColor
+                                : AppTheme.errorColor),
                       ),
                     ),
                   ),
@@ -565,6 +716,7 @@ class AccountsScreen extends StatelessWidget {
         iconName: result.iconName,
         colorValue: result.colorValue,
         initialBalance: result.initialBalance,
+        type: result.type,
       );
 
       if (context.mounted) {
@@ -684,6 +836,7 @@ class AccountsScreen extends StatelessWidget {
       account.name = result.name;
       account.iconName = result.iconName;
       account.colorValue = result.colorValue;
+      account.typeIndex = result.typeIndex;
       await AccountService.updateAccount(account);
 
       if (context.mounted) {
@@ -1019,34 +1172,38 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
   final _balanceController = TextEditingController();
   String _selectedIconName = '现金';
   int _selectedColorValue = 0xFFFFB020;
+  AccountType _selectedType = AccountType.normal;
 
-  final List<String> _iconNames = [
-    '现金',
-    '银行卡',
-    '支付宝',
-    '微信',
-    '信用卡',
-    '储蓄卡',
-    '其他'
-  ];
-  final Map<String, IconData> _iconMap = {
-    '现金': Icons.account_balance_wallet_rounded,
-    '银行卡': Icons.credit_card_rounded,
-    '支付宝': Icons.mobile_friendly_rounded,
-    '微信': Icons.message_rounded,
-    '信用卡': Icons.credit_score_rounded,
-    '储蓄卡': Icons.savings_rounded,
-    '其他': Icons.category_rounded,
+  /// 各账户类型可选的图标名
+  ///
+  /// WHY: 图标通过 [IconLibrary.getIconByName] 解析，名称必须与
+  /// IconLibrary 中注册的一致，否则回退默认图标
+  static const Map<AccountType, List<String>> _typeIconNames = {
+    AccountType.normal: ['现金', '银行卡', '支付宝', '微信', '储蓄', '零钱'],
+    AccountType.liability: ['房贷', '车贷', '借款', '信用卡', '负债'],
+    AccountType.providentFund: ['公积金', '储蓄'],
+    AccountType.pension: ['养老金', '储蓄'],
+    AccountType.stock: ['股票', '投资', '理财'],
   };
 
-  final Map<String, int> _colorMap = {
+  /// 各类型图标的默认颜色
+  static const Map<String, int> _iconColors = {
     '现金': 0xFFFFB020,
     '银行卡': 0xFF2979FF,
     '支付宝': 0xFF00C853,
     '微信': 0xFF07C160,
+    '储蓄': 0xFF651FFF,
+    '零钱': 0xFFFFB020,
+    '房贷': 0xFFEF4444,
+    '车贷': 0xFFF97316,
+    '借款': 0xFFEF4444,
     '信用卡': 0xFFFF5252,
-    '储蓄卡': 0xFF651FFF,
-    '其他': 0xFF9E9E9E,
+    '负债': 0xFFEF4444,
+    '公积金': 0xFF6366F1,
+    '养老金': 0xFF0EA5E9,
+    '股票': 0xFF10B981,
+    '投资': 0xFF10B981,
+    '理财': 0xFF8B5CF6,
   };
 
   @override
@@ -1058,6 +1215,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
           widget.account!.currentBalance.toStringAsFixed(2);
       _selectedIconName = widget.account!.iconName;
       _selectedColorValue = widget.account!.colorValue;
+      _selectedType = widget.account!.type;
     } else {
       _balanceController.text = '0.00';
     }
@@ -1100,13 +1258,59 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
             ),
             const SizedBox(height: AppTheme.spaceMedium),
 
-            // 初始余额
+            // 账户类型
+            Text(
+              '账户类型',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: AppTheme.spaceSmall),
+            Wrap(
+              spacing: AppTheme.spaceSmall,
+              runSpacing: AppTheme.spaceSmall,
+              children: AccountsScreen._orderedTypes.map((type) {
+                final isSelected = type == _selectedType;
+                final primaryColor = AppTheme.getPrimaryColor(context);
+                return ChoiceChip(
+                  label: Text(type.label),
+                  selected: isSelected,
+                  onSelected: (selected) {
+                    if (!selected) return;
+                    setState(() {
+                      _selectedType = type;
+                      // WHY: 切换类型后图标池随之变化，若当前图标不在新池
+                      // 内则回退到该池第一个，保证 getIconByName 可解析
+                      final pool = _typeIconNames[type]!;
+                      if (!pool.contains(_selectedIconName)) {
+                        _selectedIconName = pool.first;
+                      }
+                      _selectedColorValue =
+                          _iconColors[_selectedIconName] ?? 0xFF9E9E9E;
+                    });
+                  },
+                  selectedColor: primaryColor.withValues(alpha: 0.15),
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? primaryColor : AppTheme.neutral600,
+                  ),
+                  side: BorderSide(
+                    color: isSelected ? primaryColor : AppTheme.neutral200,
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppTheme.spaceMedium),
+
+            // 初始余额（负债账户填写欠款总额）
             TextField(
               controller: _balanceController,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: '初始余额',
+              decoration: InputDecoration(
+                labelText: _selectedType == AccountType.liability
+                    ? '欠款总额'
+                    : '初始余额',
                 prefixText: '¥ ',
               ),
             ),
@@ -1123,13 +1327,13 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
             Wrap(
               spacing: AppTheme.spaceSmall,
               runSpacing: AppTheme.spaceSmall,
-              children: _iconNames.map((name) {
+              children: _typeIconNames[_selectedType]!.map((name) {
                 final isSelected = name == _selectedIconName;
                 return InkWell(
                   onTap: () {
                     setState(() {
                       _selectedIconName = name;
-                      _selectedColorValue = _colorMap[name]!;
+                      _selectedColorValue = _iconColors[name] ?? 0xFF9E9E9E;
                     });
                   },
                   child: AnimatedContainer(
@@ -1149,7 +1353,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
                       ),
                     ),
                     child: Icon(
-                      _iconMap[name],
+                      IconLibrary.getIconByName(name),
                       color: isSelected
                           ? Color(_selectedColorValue)
                           : AppTheme.neutral600,
@@ -1206,6 +1410,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
       initialBalance: widget.account?.initialBalance ?? balance,
       currentBalance: widget.account?.currentBalance ?? balance,
       sortOrder: widget.account?.sortOrder ?? 0,
+      typeIndex: _selectedType.index,
     );
 
     Navigator.pop(context, account);

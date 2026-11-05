@@ -28,13 +28,15 @@ class AccountAdapter extends TypeAdapter<Account> {
       sortOrder: fields[7] as int,
       createdAt: fields[8] as DateTime?,
       updatedAt: fields[9] as DateTime?,
+      // WHY: 字段 10（账户类型）为 v3.5.0 新增，老数据无此字段回退 0
+      typeIndex: fields[10] == null ? 0 : fields[10] as int,
     );
   }
 
   @override
   void write(BinaryWriter writer, Account obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -54,7 +56,9 @@ class AccountAdapter extends TypeAdapter<Account> {
       ..writeByte(8)
       ..write(obj.createdAt)
       ..writeByte(9)
-      ..write(obj.updatedAt);
+      ..write(obj.updatedAt)
+      ..writeByte(10)
+      ..write(obj.typeIndex);
   }
 
   @override
