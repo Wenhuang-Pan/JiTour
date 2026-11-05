@@ -511,17 +511,53 @@ class OverlayService : Service() {
     }
 
     /**
-     * 处理"确认记账"：通过 [AutoAccountingPlugin.handleOverlayResult] 回调 Flutter，然后关闭 Service。
+     * 处理"确认记账"：前置校验通过后回调 Flutter，然后关闭 Service。
+     *
+     * WHY: v3.5.1 用户反馈——缓存为空（首次安装/升级未打开过 app）时
+     * selectedCategory/selectedAccount 为 null，原实现直接传给 Flutter，
+     * Flutter 侧静默 return 导致"点确定没记账"。
+     * 金额为 0.00 同理——原生层 takeIf { it > 0 } 回退到原识别值，
+     * 原识别值也是 0 时一条 0 元交易入库。
+     * 此处三层前置守卫：分类/账户为空弹 Toast 提示，金额无效清空输入框，
+     * 校验不通过时不回调 Flutter，避免静默失败。
      */
     private fun handleConfirm() {
         // WHY: 双击防护——确认结果只回传一次，防止同一笔支付重复记账
         if (confirmHandled) return
+
+        // 1) 分类/账户缓存为空时禁止确认，提示用户先在应用内配置
+        if (selectedCategory.isNullOrBlank() || selectedAccount.isNullOrBlank()) {
+            Toast.makeText(
+                this,
+                "请先在记途 App 内添加分类和账户，然后再确认记账",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        // 2) 金额为 0 或负数时清空输入框让用户手动输入，不自动生成 0 元交易
+        val rawAmountText = amountEdit?.text?.toString()?.replace(",", "")?.trim()
+        val parsedAmount = rawAmountText?.toDoubleOrNull()
+        val finalAmount = when {
+            // 用户输入了有效正金额，用用户输入
+            parsedAmount != null && parsedAmount > 0 -> parsedAmount
+            // 用户输入无效或 0，原识别值有效则回退，否则留空让用户输入
+            amount > 0 -> amount
+            // 原识别值也无效 → 弹提示
+            else -> {
+                Toast.makeText(
+                    this,
+                    "金额无效，请手动输入",
+                    Toast.LENGTH_SHORT
+                ).show()
+                // WHY: 清空输入框让用户重新输入，避免继续触发确认
+                amountEdit?.setText("")
+                amountEdit?.requestFocus()
+                return
+            }
+        }
+
         confirmHandled = true
-        // WHY: 金额/商户以用户修改后的输入框内容为准；解析失败回退原始识别值
-        val finalAmount = amountEdit?.text?.toString()
-            ?.replace(",", "")
-            ?.toDoubleOrNull()
-            ?.takeIf { it > 0 } ?: amount
         val finalMerchant = merchantEdit?.text?.toString()?.trim()
             .orEmpty()
             .ifEmpty { merchant }

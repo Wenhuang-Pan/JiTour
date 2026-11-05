@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:decimal/decimal.dart';
 import '../models/pending_transaction.dart';
 import '../services/pending_transaction_service.dart';
 import '../services/notification_parser_service.dart';
@@ -43,11 +44,21 @@ class OverlayResultService {
 
     if (action == 'confirm') {
       // WHY: 悬浮窗确认后，创建待确认交易并立即转正
-      if (category == null ||
-          category.isEmpty ||
-          account == null ||
-          account.isEmpty) {
-        debugPrint('[OverlayResult] 确认失败: 分类或账户为空');
+      // v3.5.1 前置校验对齐原生 OverlayService——原生已拦截空分类/空账户/金额无效
+      // 并 Toast 提示，此处作为 Flutter 侧二次防御，避免未来原生层变更后静默失败
+      if (category == null || category.isEmpty) {
+        debugPrint('[OverlayResult] 确认失败: 分类为空，'
+            '请先在应用内添加分类');
+        return;
+      }
+      if (account == null || account.isEmpty) {
+        debugPrint('[OverlayResult] 确认失败: 账户为空，'
+            '请先在应用内添加账户');
+        return;
+      }
+      if (amount <= Decimal.zero) {
+        debugPrint('[OverlayResult] 确认失败: 金额无效($amount)，'
+            '请手动输入有效金额');
         return;
       }
       try {
