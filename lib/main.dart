@@ -60,6 +60,11 @@ void main() async {
     final autoAccountingProvider = AutoAccountingProvider();
     await autoAccountingProvider.init();
 
+    // WHY: 版本号必须在 runApp 前加载，否则用户快速打开设置页时
+    // UpdateService.getVersion() 返回空字符串，界面只显示 "v" 无具体版本号。
+    // PackageInfo.fromPlatform() 只读平台包信息，耗时可忽略。
+    await UpdateService.init();
+
     runApp(
       MultiProvider(
         providers: [
@@ -72,15 +77,13 @@ void main() async {
       ),
     );
 
-    // WHY: 以下初始化均无首帧依赖（回收站清理/定期交易/版本号），延后到
+    // WHY: 以下初始化均无首帧依赖（回收站清理/定期交易），延后到
     // 首帧渲染完成后执行，缩短冷启动白屏时间：
     // - 回收站清理：晚几秒物理清除无影响
     // - 定期交易：每日最多执行一次，且首帧前迁移已完成，顺序依赖保持
-    // - 版本号：仅抽屉/设置/关于页展示，用户实际打开远晚于此
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(DatabaseService.purgeExpiredDeletedTransactions());
       unawaited(RecurringTransactionService.checkAndExecute());
-      unawaited(UpdateService.init());
     });
 
     // WHY: WebDAV 自动备份采用 fire-and-forget：不 await、不阻塞首帧渲染；

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,10 +34,16 @@ class UpdateService {
 
   /// 初始化：从平台包信息加载当前版本号
   ///
-  /// 必须在 runApp 前调用（见 main.dart），此后 [getVersion] 返回真实版本。
+  /// WHY: 必须在 runApp 前调用（见 main.dart），否则用户快速打开设置页时
+  /// [getVersion] 返回空字符串，界面只显示 "v" 而无具体版本。
+  /// try-catch 防止 PackageInfo 读取异常时静默崩溃，降级返回 fallback。
   static Future<void> init() async {
-    final info = await PackageInfo.fromPlatform();
-    _currentVersion = info.version;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _currentVersion = info.version;
+    } catch (e) {
+      debugPrint('[UpdateService] 读取版本号失败: $e');
+    }
   }
 
   static Future<UpdateInfo?> checkForUpdate(
@@ -183,5 +190,13 @@ class UpdateService {
     return 0;
   }
 
-  static String getVersion() => _currentVersion;
+  /// 获取当前应用版本号
+  ///
+  /// WHY: 正常情况下由 [init] 在 runApp 前从平台包信息加载；
+  /// 极端情况（PackageInfo 异常/未初始化）返回 fallback，
+  /// 避免界面只显示 "v" 无具体版本号（v3.5.2 修复）。
+  static String getVersion() {
+    if (_currentVersion.isNotEmpty) return _currentVersion;
+    return '3.5.2'; // fallback: 当前发版硬编码兜底
+  }
 }
