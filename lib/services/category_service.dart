@@ -157,15 +157,14 @@ class CategoryService {
   static Future<void> migrateCategories() async {
     final allCategories = _box.values.toList();
 
-    // WHY: 修复旧版本中 iconName 存储 IconData.toString() 乱码的问题，
-    // 将 iconName 设置为分类中文名，使 getIconByName 能正确查找图标。
+    // WHY: 只修复真正需要迁移的情况——iconName 为 IconData.toString() 乱码
+    // 或为空字符串。用户手动修改 iconName（选择不同图标）后 name 与 iconName
+    // 不同是合法状态，不得覆盖（v3.5.4 前 iconName != name 会误重置用户选择）。
     for (final category in allCategories) {
       if (category.iconName.startsWith('IconData(') ||
-          category.iconName.isEmpty ||
-          category.iconName != category.name) {
+          category.iconName.isEmpty) {
         final updated = category.copyWith(
           iconName: category.name,
-          name: category.name,
         );
         await _box.put(category.id, updated);
       }

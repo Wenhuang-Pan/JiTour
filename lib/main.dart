@@ -167,6 +167,14 @@ Future<void> overlayHeadlessMain() async {
     // WHY: 初始化/通信失败时数据留在原生队列，等下次打开 app 补录兜底
     debugPrint('[OverlayHeadless] 后台落库失败: $e');
   } finally {
+    // WHY: 强制 flush 所有 Hive box 到磁盘，再通知原生销毁引擎。
+    // Hive.put() 只保证写入内存，磁盘 flush 是异步的；若不 close 就销毁引擎，
+    // 数据可能丢失——表现为"点了确认但下次打开没记录"（v3.5.5 用户反馈）。
+    try {
+      await Hive.close();
+    } catch (e) {
+      debugPrint('[OverlayHeadless] Hive.close 异常: $e');
+    }
     // WHY: 无论成功失败都通知原生销毁引擎，防止泄漏（原生另有 60 秒看门狗兜底）
     try {
       await channel.invokeMethod<void>('headlessDone');

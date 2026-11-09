@@ -3,6 +3,7 @@ import 'package:decimal/decimal.dart';
 import '../models/pending_transaction.dart';
 import '../services/pending_transaction_service.dart';
 import '../services/notification_parser_service.dart';
+import '../services/database_service.dart';
 import '../utils/decimal_util.dart';
 
 /// 悬浮窗事件落库服务（无 UI 依赖）
@@ -23,7 +24,8 @@ class OverlayResultService {
   /// ignore 创建后标记丢弃（保留审计痕迹）。
   ///
   /// @param data 事件数据，含 action/amount/merchant/category/account/rawText/isIncome。
-  static Future<void> handle(Map<String, dynamic> data) async {
+  /// @return confirm 成功返回 true，失败（校验不通过/异常）返回 false
+  static Future<bool> handle(Map<String, dynamic> data) async {
     final action = data['action'] as String? ?? '';
     final amount = parseDecimal(data['amount']);
     final merchant = data['merchant'] as String? ?? '';
@@ -40,7 +42,8 @@ class OverlayResultService {
         NotificationParserService.sourceForPackage(packageName);
 
     debugPrint('[OverlayResult] 处理事件: action=$action, amount=$amount, '
-        'merchant=$merchant, isIncome=$isIncome');
+        'merchant=$merchant, category=$category, account=$account, '
+        'isIncome=$isIncome');
 
     if (action == 'confirm') {
       // WHY: 悬浮窗确认后，创建待确认交易并立即转正
@@ -49,19 +52,21 @@ class OverlayResultService {
       if (category == null || category.isEmpty) {
         debugPrint('[OverlayResult] 确认失败: 分类为空，'
             '请先在应用内添加分类');
-        return;
+        return false;
       }
       if (account == null || account.isEmpty) {
         debugPrint('[OverlayResult] 确认失败: 账户为空，'
             '请先在应用内添加账户');
-        return;
+        return false;
       }
       if (amount <= Decimal.zero) {
         debugPrint('[OverlayResult] 确认失败: 金额无效($amount)，'
             '请手动输入有效金额');
-        return;
+        return false;
       }
       try {
+        // WHY: 创建 pending 记录（审计痕迹 + 兼容待确认列表展示），
+        // 再 confirm 转正为正式交易
         final pending = await PendingTransactionService.create(
           amount: amount,
           source: source,
@@ -71,14 +76,27 @@ class OverlayResultService {
           confidence: 0.95,
           isIncome: isIncome,
         );
+        debugPrint('[OverlayResult] pending 创建成功: id=${pending.id}, '
+            'status=${pending.status}');
         final result = await PendingTransactionService.confirm(
           pending.id,
           category: category,
           account: account,
         );
-        debugPrint('[OverlayResult] 确认${result != null ? '成功' : '失败'}');
+        if (result == null) {
+          // WHY: confirm 返回 null 意味着 pending 未找到或状态已变更，
+          // 打详细日志便于排查（v3.5.5 用户反馈"点确定没记录"）
+          final found = DatabaseService.pendingTransactions.get(pending.id);
+          debugPrint('[OverlayResult] 确认失败: confirm 返回 null, '
+              'pending存在=${found != null}, '
+              'status=${found?.status}');
+          return false;
+        }
+        debugPrint('[OverlayResult] 确认成功: transactionId=${result.id}');
+        return true;
       } catch (e) {
         debugPrint('[OverlayResult] 确认异常: $e');
+        return false;
       }
     } else if (action == 'pending') {
       // WHY: 悬浮窗权限未授权时的回退路径：创建待确认交易等待用户手动处理。
@@ -93,7 +111,7 @@ class OverlayResultService {
       if (isDuplicate) {
         debugPrint('[OverlayResult] 重复 pending 事件被去重: '
             '$source ¥$amount');
-        return;
+        return false;
       }
       try {
         final pending = await PendingTransactionService.create(
@@ -123,5 +141,6 @@ class OverlayResultService {
         debugPrint('[OverlayResult] 忽略异常: $e');
       }
     }
+    return true;
   }
 }

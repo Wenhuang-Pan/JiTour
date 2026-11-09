@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:provider/provider.dart';
 import 'dart:async';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +19,7 @@ import '../models/transaction.dart';
 import '../models/category.dart';
 import '../models/recurring_transaction.dart';
 import '../services/database_service.dart';
+import '../providers/auto_accounting_provider.dart';
 import '../services/category_service.dart';
 import '../services/filter_service.dart';
 import '../services/recurring_transaction_service.dart';
@@ -50,6 +52,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // WHY: 将 context 传给 AutoAccountingProvider，供悬浮窗 confirm 失败时
+    // 弹 SnackBar 提示（v3.5.5 用户反馈"点确定没记录"的静默失败问题）
+    context.read<AutoAccountingProvider>().setContext(context);
     return Scaffold(
       body: QuickEntryOverlay(
         child: Stack(

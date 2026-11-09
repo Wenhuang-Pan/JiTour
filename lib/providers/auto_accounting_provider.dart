@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
+import '../theme/app_theme.dart';
 import '../models/parsed_payment.dart';
 import '../models/pending_transaction.dart';
 import '../models/transaction.dart';
@@ -43,6 +44,12 @@ class AutoAccountingProvider extends ChangeNotifier {
 
   /// 是否已初始化，避免重复订阅
   bool _initialized = false;
+
+  /// UI Context，用于 confirm 失败时弹 SnackBar（由 home_screen 在 build 时设置）
+  BuildContext? _context;
+
+  /// 设置 UI Context，供落库失败时弹提示
+  void setContext(BuildContext context) => _context = context;
 
   /// 获取自动记账功能是否开启
   bool get isEnabled => _isEnabled;
@@ -207,7 +214,26 @@ class AutoAccountingProvider extends ChangeNotifier {
   ///
   /// @param data Overlay 结果数据，含 action/amount/merchant/category/account/rawText
   Future<void> _handleOverlayResult(Map<String, dynamic> data) async {
-    await OverlayResultService.handle(data);
+    final action = data['action'] as String? ?? '';
+    final success = await OverlayResultService.handle(data);
+
+    // WHY: confirm 落库失败时给用户明确反馈，避免"点了确定但没记录"的
+    // 静默失败体验（v3.5.5 用户反馈）。pending/ignore 不弹提示。
+    if (action == 'confirm' && !success && _context != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_context!.mounted) return;
+        final messenger = ScaffoldMessenger.of(_context!);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('记账失败，请稍后在「待确认」中手动处理'),
+            backgroundColor: AppTheme.errorColor,
+            behavior: SnackBarBehavior.floating,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      });
+    }
 
     // WHY: 落库后统一重载待确认列表驱动 UI 刷新（confirm 移除记录、
     // pending 新增记录均由此覆盖），与逐条 removeWhere/insert 等价且更简单

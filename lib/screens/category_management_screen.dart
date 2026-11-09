@@ -162,18 +162,25 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen>
           color: AppTheme.getSecondaryBackground(context),
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child:
-                  _buildTabButton(context, '收入分类', _tabController.index == 0),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child:
-                  _buildTabButton(context, '支出分类', _tabController.index == 1),
-            ),
-          ],
+        // WHY: AnimatedBuilder 监听 TabController 动画过程，
+        // 确保 animateTo 期间按钮选中状态实时刷新，不依赖手动 setState
+        child: AnimatedBuilder(
+          animation: _tabController,
+          builder: (context, _) {
+            return Row(
+              children: [
+                Expanded(
+                  child: _buildTabButton(
+                      context, '收入分类', _tabController.index == 0),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: _buildTabButton(
+                      context, '支出分类', _tabController.index == 1),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -182,8 +189,10 @@ class _CategoryManagementScreenState extends State<CategoryManagementScreen>
   Widget _buildTabButton(BuildContext context, String label, bool isSelected) {
     return GestureDetector(
       onTap: () {
-        _tabController.animateTo(
-            isSelected ? _tabController.index : (label == '收入分类' ? 0 : 1));
+        final targetIndex = label == '收入分类' ? 0 : 1;
+        if (_tabController.index != targetIndex) {
+          _tabController.animateTo(targetIndex);
+        }
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
