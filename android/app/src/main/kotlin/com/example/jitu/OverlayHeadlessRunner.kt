@@ -62,9 +62,13 @@ object OverlayHeadlessRunner {
 
             // WHY: headless 引擎不注册任何插件——插件副作用包括
             // AutoAccountingPlugin 置 flutterAttached=true 引发事件路由混乱。
-            // Hive 所需的数据目录由 drainQueue 响应直接传入，
-            // 与主 app 的 getApplicationDocumentsDirectory() 路径完全一致
-            //（path_provider 的实现即 context.getDir("app_flutter", MODE_PRIVATE)）
+            // Hive 所需的数据目录由 drainQueue 响应直接传入。
+            // 必须使用 io.flutter.util.PathUtils.getDataDirectory——它是
+            // path_provider getApplicationDocumentsDirectory() 的真实实现
+            //（内部为 getDir("flutter")，磁盘落点 app_flutter/）。
+            // v3.4.1~v3.5.6 误用 getDir("app_flutter")，实际落点是
+            // app_app_flutter/，导致 headless 落库写进平行数据库，主 app
+            // 永远读不到（v3.5.7 修复并配套遗留数据迁移）。
 
             // WHY: Dart 驱动处理循环，本通道只提供数据（drainQueue）与销毁指令
             //（headlessDone）；handler 在引擎创建后立即注册，Dart 任何时刻调用均可达
@@ -74,8 +78,8 @@ object OverlayHeadlessRunner {
                         "drainQueue" -> {
                             result.success(
                                 mapOf(
-                                    "dbPath" to appCtx.getDir("app_flutter", Context.MODE_PRIVATE)
-                                        .absolutePath,
+                                    "dbPath" to io.flutter.util.PathUtils
+                                        .getDataDirectory(appCtx),
                                     "items" to AutoAccountingPlugin.drainPendingOverlayResults()
                                 )
                             )

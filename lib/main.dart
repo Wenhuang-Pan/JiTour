@@ -15,6 +15,7 @@ import 'screens/settings_screen.dart' as settings;
 import 'screens/app_lock_screen.dart';
 import 'services/database_service.dart';
 import 'services/balance_migration_service.dart';
+import 'services/headless_data_recovery_service.dart';
 import 'services/recurring_transaction_service.dart';
 import 'services/app_lock_service.dart';
 import 'services/update_service.dart';
@@ -38,6 +39,11 @@ void main() async {
 
     await Hive.initFlutter();
     await DatabaseService.init();
+
+    // WHY: v3.5.7 修复 headless 数据目录错误（误落 app_app_flutter/）后，
+    // 一次性把历史遗留在错误目录中的交易迁回主库（含余额联动）；
+    // 无遗留数据时零开销跳过，必须赶在首帧前完成保证用户立即看到恢复的记录
+    await HeadlessDataRecoveryService.recoverIfNeeded();
 
     // WHY: 必须先补扣历史自动记账漏扣的余额，再执行当天定期交易，
     // 确保后续交易均走 v2.3.0 的余额联动逻辑，迁移不会重复处理新交易。
@@ -136,9 +142,10 @@ Future<void> overlayHeadlessMain() async {
   }
 
   try {
-    // WHY: 首次 drain 同时获取 Hive 数据目录（原生 getDir("app_flutter")，
-    // 与主 app 的 getApplicationDocumentsDirectory 路径一致），Hive.init 后
-    // 数据落点与主 app 完全相同
+    // WHY: 首次 drain 同时获取 Hive 数据目录（原生侧调用
+    // io.flutter.util.PathUtils.getDataDirectory，即 path_provider
+    // getApplicationDocumentsDirectory 的真实实现，磁盘落点 app_flutter/），
+    // Hive.init 后数据落点与主 app 完全相同
     final (dbPath, firstItems) = parseBatch(
       await channel.invokeMethod<dynamic>('drainQueue'),
     );
