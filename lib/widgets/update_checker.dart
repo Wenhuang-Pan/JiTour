@@ -277,7 +277,12 @@ class UpdateCheckerWidget extends StatefulWidget {
 
   /// WHY: Web 端刷新提示抽为独立方法，供静态对话框与实例对话框复用
   static void _showWebRefreshHint(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    const duration = Duration(seconds: 8);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    // WHY: 与 AppSnack 同理——带 action 的 floating SnackBar 在 Material 3
+    // 下内部定时器可能不触发，用返回的 controller + Timer 主动关闭保证到点消失
+    final controller = messenger.showSnackBar(
       SnackBar(
         content: const Row(
           children: [
@@ -292,7 +297,7 @@ class UpdateCheckerWidget extends StatefulWidget {
           ],
         ),
         behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 8),
+        duration: duration,
         action: SnackBarAction(
           label: '刷新',
           onPressed: () {
@@ -302,6 +307,7 @@ class UpdateCheckerWidget extends StatefulWidget {
         ),
       ),
     );
+    Timer(duration, () => controller.close());
   }
 
   /// 弹出更新对话框（带应用内下载进度）。

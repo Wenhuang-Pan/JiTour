@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -138,11 +140,16 @@ abstract final class AppSnack {
     // WHY: 连续操作时旧提示只入队不消失，表现为底部提示长时间停留；
     // 项目规则要求展示前先关闭当前提示
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    // WHY: Material 3 下带 action 的 floating SnackBar 存在内部定时器不触发
+    // 的回归（表现为「已移入回收站」之类带撤销按钮的提示常驻不消失）。
+    // 这里不依赖 SnackBar 内部 duration 定时器，而是用 showSnackBar 返回的
+    // controller + Timer 主动 close，保证到点一定消失。
+    final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: _background(type),
         behavior: SnackBarBehavior.floating,
+        // WHY: 仍把 duration 传入，作为 Timer 的兜底与手势滑动等场景的一致时长
         duration: duration,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
@@ -156,6 +163,11 @@ abstract final class AppSnack {
               ),
       ),
     );
+    Timer(duration, () {
+      // WHY: controller.close() 在已关闭/已被替换时返回 false 且无副作用，
+      // 不会误关后续新展示的提示
+      controller.close();
+    });
   }
 
   /// 根据语义类型返回背景色
