@@ -12,6 +12,7 @@ import '../models/recurring_transaction.dart';
 import '../models/pending_transaction.dart';
 import '../models/transaction_template.dart';
 import '../utils/decimal_util.dart';
+import '../utils/uuid_util.dart';
 import 'category_service.dart';
 import 'account_service.dart';
 import 'tag_service.dart';
@@ -319,6 +320,50 @@ class DatabaseService {
       );
     } catch (e) {
       return null;
+    }
+  }
+
+  /// 确保指定月份有预算：若当月无任何预算记录，则从最近的有预算月份继承
+  ///
+  /// WHY: 原实现把继承逻辑写在预算页 build 里，只有用户打开预算页才触发，
+  /// 导致新月份在未打开预算页前当月预算为空——首页预算卡片显示「未设置预算」、
+  /// 月度统计不计入预算，必须手动进一次预算页才生效（v3.5.x 用户反馈）。
+  /// 抽到服务层后，App 启动时即对当月调用，保证新月自动继承生效。
+  ///
+  /// 仅在目标月无任何预算记录时继承，不覆盖用户已设置的预算。
+  /// 从目标月往前递推，最多回溯 12 个月找最近的非空月份作为数据源。
+  ///
+  /// @param year 目标年份
+  /// @param month 目标月份
+  /// @return Future 完成继承持久化；当月已有预算或无历史预算时不做任何写入
+  static Future<void> carryOverBudgetsIfNeeded(int year, int month) async {
+    // 目标月已有预算则不继承（幂等，避免 post-frame/重复启动时重复写入）
+    if (getBudgetsForMonth(year, month).isNotEmpty) return;
+
+    // WHY: 向前查找最近的有预算的月份，最多回溯 12 个月
+    List<Budget> sourceBudgets = <Budget>[];
+    DateTime probe = DateTime(year, month, 1);
+    for (int i = 1; i <= 12; i++) {
+      probe = DateTime(probe.year, probe.month - 1, 1);
+      final found = getBudgetsForMonth(probe.year, probe.month);
+      if (found.isNotEmpty) {
+        sourceBudgets = found;
+        break;
+      }
+    }
+
+    if (sourceBudgets.isEmpty) return;
+
+    // WHY: 复制源月预算并设置为目标月份，使用新 ID 避免覆盖原记录
+    for (final b in sourceBudgets) {
+      final carried = Budget(
+        id: UuidUtil.generate(),
+        category: b.category,
+        amount: b.amount,
+        year: year,
+        month: month,
+      );
+      await _budgetBox.put(carried.id, carried);
     }
   }
 }

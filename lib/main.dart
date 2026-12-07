@@ -51,6 +51,14 @@ void main() async {
     // 避免延后窗口期内用户看到未迁移的余额
     await BalanceMigrationService.runIfNeeded();
 
+    // WHY: 新月份预算自动继承。原实现只在打开预算页时才继承上月，
+    // 导致未打开预算页前当月预算为空（首页显示「未设置预算」、统计不计入），
+    // 必须手动进一次预算页才生效。这里在首帧前对当月执行继承：
+    // 首页预算卡片只监听 transactions box、不监听 budgets box，
+    // 必须赶在首帧前写入，首页第一次 build 才能读到当月预算。
+    final now = DateTime.now();
+    await DatabaseService.carryOverBudgetsIfNeeded(now.year, now.month);
+
     // WHY: 应用锁开关需在 runApp 前加载，决定首帧展示锁屏页还是主页
     await AppLockService.init();
 

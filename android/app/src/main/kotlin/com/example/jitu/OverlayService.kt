@@ -288,7 +288,15 @@ class OverlayService : Service() {
             setTypeface(typeface, Typeface.BOLD)
         }
         val amountField = EditText(context).apply {
-            setText(String.format("%.2f", amount))
+            // WHY: 识别金额为 0（未识别到金额）时不预填 "0.00"，改为空输入框 + hint，
+            // 让用户点击后直接输入数字，无需先删除 0.00（v3.5.x 用户反馈）；
+            // 识别到有效金额时正常显示，配合下方全选便于整体替换
+            if (amount > 0) {
+                setText(String.format("%.2f", amount))
+            } else {
+                hint = "0.00"
+                setHintTextColor(Color.parseColor("#D1D5DB"))
+            }
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
             setTextColor(Color.parseColor("#6366F1"))
             textSize = 32f
@@ -299,6 +307,23 @@ class OverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         enableKeyboardOnFocus(amountField)
+        // WHY: 悬浮窗默认 FLAG_NOT_FOCUSABLE，首次点击往往只把窗口切为可聚焦，
+        // 全选与软键盘不生效、需点第二次。这里点击时先切为可聚焦窗口，
+        // 下一帧再聚焦 + 全选 + 弹键盘，保证点一下即可直接输入/整体替换金额。
+        amountField.setOnClickListener {
+            val lp = layoutParams
+            val view = overlayView
+            if (lp != null && view != null) {
+                lp.flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                windowManager?.updateViewLayout(view, lp)
+            }
+            amountField.post {
+                amountField.requestFocus()
+                amountField.selectAll()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(amountField, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
         amountEdit = amountField
         amountRow.addView(currencyText)
         amountRow.addView(amountField)
