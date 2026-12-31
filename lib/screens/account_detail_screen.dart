@@ -27,7 +27,7 @@ class AccountDetailScreen extends StatelessWidget {
         elevation: 0,
         actions: [
           // WHY: 资产/账户详情只提供转账入口（用户要求不需要「记一笔」），
-          // 默认带入当前账户作为转出账户，用户可在转账页切换
+          // 默认带入当前账户作为转入账户，用户可在转账页选择转出账户
           TextButton.icon(
             icon: const Icon(Icons.swap_horiz_rounded, size: 18),
             label: const Text('转账'),
@@ -36,7 +36,7 @@ class AccountDetailScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => TransferScreen(
-                    initialFromAccountName: account.name,
+                    initialToAccountName: account.name,
                   ),
                 ),
               );
@@ -621,7 +621,7 @@ class AccountDetailScreen extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                   builder: (_) => TransferScreen(
-                    initialFromAccountName: account.name,
+                    initialToAccountName: account.name,
                   ),
                 ),
               ),
