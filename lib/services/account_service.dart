@@ -252,6 +252,80 @@ class AccountService {
     await DatabaseService.addTransaction(transferTransaction);
   }
 
+  /// 编辑已有转账记录（金额/转出转入账户/备注）
+  ///
+  /// WHY: 转账流水生成后需要可编辑（用户反馈金额等要能直接修改）。
+  /// 采用「先回滚旧转账、再应用新转账」的方式保证两个账户余额始终一致：
+  /// 旧转出账户加回原金额、旧转入账户扣回原金额，新转出账户扣减、新转入账户增加，
+  /// 最后原地更新交易记录（保留 id 与日期），不产生额外流水。
+  ///
+  /// @param transaction 已存在的转账交易（account=转出账户、account2=转入账户）
+  /// @param fromAccountId 新的转出账户 ID
+  /// @param toAccountId 新的转入账户 ID
+  /// @param amount 新的转账金额，必须大于 0
+  /// @param note 新备注，空串按 null 处理
+  /// @return Future 完成余额与交易记录的持久化
+  /// @throws Exception 交易不是转账、账户不存在、同账户转账、金额非法或余额不足
+  static Future<void> updateTransfer({
+    required Transaction transaction,
+    required String fromAccountId,
+    required String toAccountId,
+    required Decimal amount,
+    String? note,
+  }) async {
+    if (!transaction.isTransfer) {
+      throw Exception('该记录不是转账');
+    }
+    final targetFrom = getAccountById(fromAccountId);
+    final targetTo = getAccountById(toAccountId);
+    if (targetFrom == null || targetTo == null) {
+      throw Exception('账户不存在');
+    }
+    if (fromAccountId == toAccountId) {
+      throw Exception('不能向同一账户转账');
+    }
+    if (amount <= Decimal.zero) {
+      throw Exception('转账金额必须大于0');
+    }
+
+    final oldFrom = getAccountByName(transaction.account);
+    final oldTo =
+        getAccountByName(transaction.account2!);
+    // WHY: 若新转出账户就是原转出账户，余额里已扣过旧转账金额，
+    // 校验新金额时应把旧金额加回作为可用余额，否则改大金额会被误判余额不足
+    final available = (oldFrom != null && oldFrom.id == targetFrom.id)
+        ? targetFrom.currentBalance + transaction.amount
+        : targetFrom.currentBalance;
+    if (available < amount) {
+      throw Exception('余额不足');
+    }
+
+    // 1) 回滚旧转账
+    if (oldFrom != null) {
+      oldFrom.currentBalance += transaction.amount;
+      await updateAccount(oldFrom);
+    }
+    if (oldTo != null) {
+      oldTo.currentBalance -= transaction.amount;
+      await updateAccount(oldTo);
+    }
+
+    // 2) 应用新转账（重新读取，避免与上方是同一 Hive 实例时读到中间态）
+    final fromAccount = getAccountById(fromAccountId)!;
+    final toAccount = getAccountById(toAccountId)!;
+    fromAccount.currentBalance -= amount;
+    toAccount.currentBalance += amount;
+    await updateAccount(fromAccount);
+    await updateAccount(toAccount);
+
+    // 3) 原地更新原交易记录，保留 id 与创建时间
+    transaction.amount = amount;
+    transaction.account = fromAccount.name;
+    transaction.account2 = toAccount.name;
+    transaction.note = (note != null && note.isNotEmpty) ? note : null;
+    await DatabaseService.updateTransaction(transaction);
+  }
+
   // 检查账户名称是否已存在
   static bool accountNameExists(String name, {String? excludeId}) {
     return box.values.any((a) =>

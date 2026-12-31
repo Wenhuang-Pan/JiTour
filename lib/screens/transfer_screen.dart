@@ -3,11 +3,16 @@ import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_snack.dart';
 import '../models/account.dart';
+import '../models/transaction.dart';
 import '../services/account_service.dart';
+import '../services/database_service.dart';
 import '../utils/icon_library.dart';
 
 class TransferScreen extends StatefulWidget {
-  const TransferScreen({super.key});
+  /// 编辑模式时传入的待编辑转账交易，新增模式为 null
+  final Transaction? editingTransaction;
+
+  const TransferScreen({super.key, this.editingTransaction});
 
   @override
   State<TransferScreen> createState() => _TransferScreenState();
@@ -20,11 +25,46 @@ class _TransferScreenState extends State<TransferScreen> {
   Account? _toAccount;
   bool _isLoading = false;
 
+  /// 是否处于编辑模式
+  bool get _isEditing => widget.editingTransaction != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final tx = widget.editingTransaction;
+    if (tx != null) {
+      // WHY: 编辑模式回填原转账的金额/备注与转出、转入账户；
+      // 仅匹配活跃账户，防止已停用账户不在下拉项中触发断言
+      _amountController.text = tx.amount.toStringAsFixed(2);
+      _noteController.text = tx.note ?? '';
+      final active = AccountService.getActiveAccounts();
+      _fromAccount = active.where((a) => a.name == tx.account).firstOrNull;
+      final toName = tx.account2;
+      _toAccount = (toName == null || toName.isEmpty)
+          ? null
+          : active.where((a) => a.name == toName).firstOrNull;
+    }
+  }
+
   @override
   void dispose() {
     _amountController.dispose();
     _noteController.dispose();
     super.dispose();
+  }
+
+  /// 当前转出账户的可用余额
+  ///
+  /// WHY: 编辑原转账时，转出账户余额里已扣过原转账金额，
+  /// 计算可用余额需把原金额加回，避免改大金额被误判余额不足
+  Decimal _availableFromBalance() {
+    final from = _fromAccount;
+    if (from == null) return Decimal.zero;
+    final editing = widget.editingTransaction;
+    if (editing != null && from.name == editing.account) {
+      return from.currentBalance + editing.amount;
+    }
+    return from.currentBalance;
   }
 
   @override
@@ -33,8 +73,17 @@ class _TransferScreenState extends State<TransferScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('账户转账'),
+        title: Text(_isEditing ? '编辑转账' : '账户转账'),
         elevation: 0,
+        actions: [
+          if (_isEditing)
+            IconButton(
+              icon: const Icon(Icons.delete_outline_rounded),
+              color: AppTheme.errorColor,
+              tooltip: '删除转账',
+              onPressed: _deleteTransfer,
+            ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppTheme.spaceLarge),
@@ -166,7 +215,7 @@ class _TransferScreenState extends State<TransferScreen> {
             if (_fromAccount != null) ...[
               const SizedBox(height: AppTheme.spaceXSmall),
               Text(
-                '可用余额: ¥${_fromAccount!.currentBalance.toStringAsFixed(2)}',
+                '可用余额: ¥${_availableFromBalance().toStringAsFixed(2)}',
                 style: const TextStyle(
                   color: AppTheme.neutral500,
                   fontSize: 12,
@@ -231,9 +280,9 @@ class _TransferScreenState extends State<TransferScreen> {
                           strokeWidth: 2,
                         ),
                       )
-                    : const Text(
-                        '确认转账',
-                        style: TextStyle(
+                    : Text(
+                        _isEditing ? '保存修改' : '确认转账',
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
                         ),
@@ -407,7 +456,7 @@ class _TransferScreenState extends State<TransferScreen> {
     final amount = Decimal.tryParse(_amountController.text);
     if (amount == null || amount <= Decimal.zero) return false;
 
-    if (amount > _fromAccount!.currentBalance) return false;
+    if (amount > _availableFromBalance()) return false;
 
     return true;
   }
@@ -420,18 +469,31 @@ class _TransferScreenState extends State<TransferScreen> {
     try {
       final amount = Decimal.parse(_amountController.text);
       final note = _noteController.text.trim();
+      final editing = widget.editingTransaction;
 
-      await AccountService.transfer(
-        fromAccountId: _fromAccount!.id,
-        toAccountId: _toAccount!.id,
-        amount: amount,
-        note: note.isNotEmpty ? note : null,
-      );
+      if (editing != null) {
+        await AccountService.updateTransfer(
+          transaction: editing,
+          fromAccountId: _fromAccount!.id,
+          toAccountId: _toAccount!.id,
+          amount: amount,
+          note: note.isNotEmpty ? note : null,
+        );
+      } else {
+        await AccountService.transfer(
+          fromAccountId: _fromAccount!.id,
+          toAccountId: _toAccount!.id,
+          amount: amount,
+          note: note.isNotEmpty ? note : null,
+        );
+      }
 
       if (mounted) {
         AppSnack.success(
           context,
-          '转账成功: ${_fromAccount!.name} → ${_toAccount!.name} ¥${amount.toStringAsFixed(2)}',
+          editing != null
+              ? '转账已修改: ${_fromAccount!.name} → ${_toAccount!.name} ¥${amount.toStringAsFixed(2)}'
+              : '转账成功: ${_fromAccount!.name} → ${_toAccount!.name} ¥${amount.toStringAsFixed(2)}',
         );
         Navigator.pop(context);
       }
@@ -445,6 +507,61 @@ class _TransferScreenState extends State<TransferScreen> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  /// 删除当前转账记录（软删除进回收站，并支持撤销恢复）
+  Future<void> _deleteTransfer() async {
+    final tx = widget.editingTransaction;
+    if (tx == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('确认删除'),
+        content: const Text('确定要删除这笔转账吗？删除后将移入回收站，30 天内可恢复。'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusXLarge),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    // WHY: 软删除会双向回滚两个账户余额（转出加回、转入扣回），
+    // 撤销时 restoreTransaction 会再次双向应用，余额保持一致
+    final deleted = await DatabaseService.softDeleteTransaction(tx.id);
+    if (!mounted) return;
+    navigator.pop();
+    if (deleted) {
+      AppSnack.showOn(
+        messenger,
+        '已移入回收站',
+        type: AppSnackType.success,
+        actionLabel: '撤销',
+        onAction: () {
+          DatabaseService.restoreTransaction(tx.id);
+        },
+        duration: const Duration(seconds: 3),
+      );
+    } else {
+      AppSnack.showOn(
+        messenger,
+        '删除失败',
+        type: AppSnackType.error,
+        duration: const Duration(seconds: 3),
+      );
     }
   }
 }

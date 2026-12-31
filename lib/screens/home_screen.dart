@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
 import 'add_transaction_screen.dart';
+import 'transfer_screen.dart';
 import 'stats_screen.dart';
 import 'accounts_screen.dart';
 import 'budget_screen.dart';
@@ -1514,13 +1515,19 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
-            // WHY: 转账记录没有普通收支分类，进入编辑页会被误改成收支并破坏余额；
-            // 暂不支持在此编辑（删除可在长按菜单进行，会双向回滚余额）
+            // WHY: 转账记录需走转账编辑页（金额/账户/备注可改、删除可撤销），
+            // 普通收支进入记账编辑页修改分类、金额、优惠等
             if (isTransfer) {
-              AppSnack.info(context, '转账记录暂不支持编辑');
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => TransferScreen(
+                    editingTransaction: transaction,
+                  ),
+                ),
+              );
               return;
             }
-            // WHY: 单击进入编辑页面，便于修改分类、金额、优惠等
             Navigator.push(
               context,
               MaterialPageRoute(

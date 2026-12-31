@@ -32,7 +32,14 @@ class AddTransactionScreen extends StatefulWidget {
   /// 编辑模式时传入的待编辑交易，新增模式为 null
   final Transaction? editingTransaction;
 
-  const AddTransactionScreen({super.key, this.editingTransaction});
+  /// 新增模式下预选账户（从账户详情页进入时带入当前账户）
+  final Account? initialAccount;
+
+  const AddTransactionScreen({
+    super.key,
+    this.editingTransaction,
+    this.initialAccount,
+  });
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -71,8 +78,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       } else {
         final accounts = AccountService.getActiveAccounts();
         if (accounts.isNotEmpty) {
+          // WHY: 从账户详情页进入时预选当前账户，新增的记录默认落入该账户，
+          // 避免新记录落到默认第一个账户导致详情页看不到（用户反馈）
+          final preset = widget.initialAccount;
+          final matched = preset == null
+              ? null
+              : accounts.where((a) => a.id == preset.id).firstOrNull;
           setState(() {
-            _selectedAccount = accounts.first;
+            _selectedAccount = matched ?? accounts.first;
           });
         }
         _updateDefaultCategory();

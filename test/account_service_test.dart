@@ -363,6 +363,127 @@ void main() {
             Decimal.parse('800.0'));
       });
 
+      test('编辑转账：修改金额与备注，余额按新金额更新', () async {
+        await DatabaseService.transactions.clear();
+        final fromAccount = await AccountService.createAccount(
+          name: '转出账户',
+          iconName: '现金',
+          colorValue: 0xFFFFB020,
+          initialBalance: Decimal.parse('1000.0'),
+        );
+        final toAccount = await AccountService.createAccount(
+          name: '转入账户',
+          iconName: '银行卡',
+          colorValue: 0xFF2979FF,
+          initialBalance: Decimal.parse('500.0'),
+        );
+        await AccountService.transfer(
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount.id,
+          amount: Decimal.parse('300.0'),
+        );
+        final tx = DatabaseService.transactions.values.first;
+
+        await AccountService.updateTransfer(
+          transaction: tx,
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount.id,
+          amount: Decimal.parse('500.0'),
+          note: '修改了金额',
+        );
+
+        expect(AccountService.getAccountById(fromAccount.id)!.currentBalance,
+            Decimal.parse('500.0'));
+        expect(AccountService.getAccountById(toAccount.id)!.currentBalance,
+            Decimal.parse('1000.0'));
+        final updated = DatabaseService.getTransactionById(tx.id)!;
+        expect(updated.amount, Decimal.parse('500.0'));
+        expect(updated.note, '修改了金额');
+        // 原地更新，不产生额外流水
+        expect(DatabaseService.transactions.length, 1);
+      });
+
+      test('编辑转账：更换转入账户，旧账户回滚、新账户入账', () async {
+        await DatabaseService.transactions.clear();
+        final fromAccount = await AccountService.createAccount(
+          name: '转出账户',
+          iconName: '现金',
+          colorValue: 0xFFFFB020,
+          initialBalance: Decimal.parse('1000.0'),
+        );
+        final toAccount1 = await AccountService.createAccount(
+          name: '转入账户1',
+          iconName: '银行卡',
+          colorValue: 0xFF2979FF,
+          initialBalance: Decimal.parse('500.0'),
+        );
+        final toAccount2 = await AccountService.createAccount(
+          name: '转入账户2',
+          iconName: '银行卡',
+          colorValue: 0xFF2979FF,
+          initialBalance: Decimal.parse('200.0'),
+        );
+        await AccountService.transfer(
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount1.id,
+          amount: Decimal.parse('300.0'),
+        );
+        final tx = DatabaseService.transactions.values.first;
+
+        await AccountService.updateTransfer(
+          transaction: tx,
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount2.id,
+          amount: Decimal.parse('300.0'),
+        );
+
+        expect(AccountService.getAccountById(fromAccount.id)!.currentBalance,
+            Decimal.parse('700.0'));
+        expect(AccountService.getAccountById(toAccount1.id)!.currentBalance,
+            Decimal.parse('500.0'));
+        expect(AccountService.getAccountById(toAccount2.id)!.currentBalance,
+            Decimal.parse('500.0'));
+        expect(DatabaseService.getTransactionById(tx.id)!.account2, '转入账户2');
+      });
+
+      test('编辑转账：金额超出可用余额抛异常且不改动数据', () async {
+        await DatabaseService.transactions.clear();
+        final fromAccount = await AccountService.createAccount(
+          name: '转出账户',
+          iconName: '现金',
+          colorValue: 0xFFFFB020,
+          initialBalance: Decimal.parse('1000.0'),
+        );
+        final toAccount = await AccountService.createAccount(
+          name: '转入账户',
+          iconName: '银行卡',
+          colorValue: 0xFF2979FF,
+          initialBalance: Decimal.parse('500.0'),
+        );
+        await AccountService.transfer(
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount.id,
+          amount: Decimal.parse('300.0'),
+        );
+        final tx = DatabaseService.transactions.values.first;
+
+        await expectLater(
+          () => AccountService.updateTransfer(
+            transaction: tx,
+            fromAccountId: fromAccount.id,
+            toAccountId: toAccount.id,
+            amount: Decimal.parse('1200.0'),
+          ),
+          throwsException,
+        );
+        expect(AccountService.getAccountById(fromAccount.id)!.currentBalance,
+            Decimal.parse('700.0'));
+        expect(AccountService.getAccountById(toAccount.id)!.currentBalance,
+            Decimal.parse('800.0'));
+        expect(DatabaseService.getTransactionById(tx.id)!.amount,
+            Decimal.parse('300.0'));
+      });
+
       test('转账金额必须大于0', () async {
         final fromAccount = await AccountService.createAccount(
           name: '转出账户',

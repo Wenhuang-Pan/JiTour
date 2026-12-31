@@ -4,10 +4,13 @@ import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
 import '../models/account.dart';
 import '../models/transaction.dart';
+import '../services/account_service.dart';
 import '../services/database_service.dart';
 import '../services/stats_service.dart';
+import '../utils/app_snack.dart';
 import '../utils/icon_library.dart';
 import 'add_transaction_screen.dart';
+import 'transfer_screen.dart';
 
 /// 账户流水详情页面
 /// 展示单个账户的交易记录和统计信息
@@ -31,7 +34,11 @@ class AccountDetailScreen extends StatelessWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const AddTransactionScreen(),
+                  builder: (_) => AddTransactionScreen(
+                    // WHY: 带入当前账户作为默认账户，新增记录直接落入本资产
+                    initialAccount:
+                        AccountService.getAccountById(account.id) ?? account,
+                  ),
                 ),
               );
             },
@@ -325,7 +332,26 @@ class AccountDetailScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle(context, '交易记录', '该账户所有交易'),
+        Row(
+          children: [
+            Expanded(
+              child: _buildSectionTitle(context, '交易记录', '该账户所有交易'),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AddTransactionScreen(
+                    initialAccount:
+                        AccountService.getAccountById(account.id) ?? account,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('记一笔'),
+            ),
+          ],
+        ),
         const SizedBox(height: AppTheme.spaceMedium),
         if (transactions.isEmpty)
           _buildEmptyState(context)
@@ -406,11 +432,30 @@ class AccountDetailScreen extends StatelessWidget {
         : transaction.account;
 
     return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.getCardColor(context),
-        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-      ),
-      child: Padding(
+      margin: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            // WHY: 转账走转账编辑页（可改金额/账户/备注、可删除撤销），
+            // 普通收支走记账编辑页
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => transaction.isTransfer
+                    ? TransferScreen(editingTransaction: transaction)
+                    : AddTransactionScreen(editingTransaction: transaction),
+              ),
+            );
+          },
+          onLongPress: () => _showDeleteDialog(context, transaction),
+          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppTheme.getCardColor(context),
+              borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            ),
+            child: Padding(
         padding: const EdgeInsets.all(AppTheme.spaceMedium),
         child: Row(
           children: [
@@ -495,7 +540,63 @@ class AccountDetailScreen extends StatelessWidget {
           ],
         ),
       ),
+    ),
+        ),
+      ),
     );
+  }
+
+  /// 弹出删除确认框，软删除进回收站并支持撤销
+  ///
+  /// WHY: 与首页删除逻辑一致，删除后回滚余额并提供「撤销」SnackBar；
+  /// 转账记录会由 softDeleteTransaction 双向回滚两个账户余额
+  Future<void> _showDeleteDialog(
+      BuildContext context, Transaction transaction) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('确认删除'),
+        content: const Text('确定要删除这笔交易吗？删除后将移入回收站，30 天内可恢复。'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppTheme.radiusXLarge),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final deleted =
+        await DatabaseService.softDeleteTransaction(transaction.id);
+    if (!context.mounted) return;
+    if (deleted) {
+      AppSnack.showOn(
+        messenger,
+        '已移入回收站',
+        type: AppSnackType.success,
+        actionLabel: '撤销',
+        onAction: () {
+          DatabaseService.restoreTransaction(transaction.id);
+        },
+        duration: const Duration(seconds: 3),
+      );
+    } else {
+      AppSnack.showOn(
+        messenger,
+        '删除失败',
+        type: AppSnackType.error,
+        duration: const Duration(seconds: 3),
+      );
+    }
   }
 
   /// 构建空状态
@@ -533,6 +634,20 @@ class AccountDetailScreen extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppTheme.neutral400,
                   ),
+            ),
+            const SizedBox(height: AppTheme.spaceXLarge),
+            FilledButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AddTransactionScreen(
+                    initialAccount:
+                        AccountService.getAccountById(account.id) ?? account,
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('添加交易'),
             ),
           ],
         ),
