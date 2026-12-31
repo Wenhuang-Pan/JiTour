@@ -2,6 +2,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:decimal/decimal.dart';
 import '../models/account.dart';
+import '../models/transaction.dart';
+import '../utils/uuid_util.dart';
 import 'database_service.dart';
 import 'notification_bridge_service.dart';
 
@@ -232,6 +234,22 @@ class AccountService {
 
     await fromAccount.save();
     await toAccount.save();
+
+    // WHY: 转账需要同时留下流水记录，否则账户详情/首页只看得到余额变化、
+    // 看不到任何交易记录（用户反馈：转给资金账户后点进详情为空）。
+    // 以 account=转出账户、account2=转入账户、category='转账' 标记为转账，
+    // 统计与预算口径通过 Transaction.isTransfer 排除，避免虚增收支。
+    final transferTransaction = Transaction(
+      id: UuidUtil.generate(),
+      amount: amount,
+      isIncome: false,
+      category: '转账',
+      account: fromAccount.name,
+      account2: toAccount.name,
+      date: DateTime.now(),
+      note: (note != null && note.isNotEmpty) ? note : null,
+    );
+    await DatabaseService.addTransaction(transferTransaction);
   }
 
   // 检查账户名称是否已存在

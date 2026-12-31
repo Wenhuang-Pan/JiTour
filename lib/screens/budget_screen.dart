@@ -64,6 +64,7 @@ class _BudgetScreenState extends State<BudgetScreen> {
               .where((t) =>
                   !t.isDeleted &&
                   !t.isIncome &&
+                  !t.isTransfer &&
                   t.date.year == _selectedMonth.year &&
                   t.date.month == _selectedMonth.month)
               .toList();

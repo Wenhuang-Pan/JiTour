@@ -17,6 +17,7 @@ void main() {
     required bool isIncome,
     String category = '餐饮',
     String account = '现金',
+    String? account2,
     required DateTime date,
   }) =>
       Transaction(
@@ -25,6 +26,7 @@ void main() {
         isIncome: isIncome,
         category: category,
         account: account,
+        account2: account2,
         date: date,
       );
 
@@ -53,6 +55,27 @@ void main() {
 
     test('空列表返回零', () {
       expect(StatsService.calculateTotal(<Transaction>[], true), Decimal.zero);
+    });
+
+    test('转账记录不计入收入/支出', () {
+      final list = [
+        makeTx(
+            id: '1',
+            amount: Decimal.parse('50.00'),
+            isIncome: false,
+            date: now),
+        // 转账：isIncome=false 但 account2 非空，应被统计排除
+        makeTx(
+            id: '2',
+            amount: Decimal.parse('6000.00'),
+            isIncome: false,
+            category: '转账',
+            account: '银行卡',
+            account2: '资金账户',
+            date: now),
+      ];
+      expect(StatsService.calculateTotal(list, false), Decimal.parse('50.00'));
+      expect(StatsService.calculateTotal(list, true), Decimal.zero);
     });
   });
 

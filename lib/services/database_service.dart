@@ -1,6 +1,7 @@
 // WHY: 仅引入 debugPrint，避免 foundation 的 Category 注解与模型类冲突
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:decimal/decimal.dart';
 import '../models/transaction.dart';
 import '../models/budget.dart';
 import '../models/category.dart';
@@ -246,36 +247,49 @@ class DatabaseService {
     return expired.length;
   }
 
-  // 回滚交易对账户余额的影响：支出加回、收入扣回
+  // 回滚交易对账户余额的影响：支出加回、收入扣回；转账则双向回滚
   static Future<void> _rollbackBalance(Transaction transaction) async {
-    final account = AccountService.getAccountByName(transaction.account);
-    if (account == null) {
-      // WHY: 账户可能已删除或改名，交易仍正常进回收站，余额跳过联动
-      debugPrint('[RecycleBin] 回滚余额跳过: 账户不存在 "${transaction.account}", '
-          'transactionId=${transaction.id}');
+    if (transaction.isTransfer) {
+      // WHY: 转账由转出账户扣减、转入账户增加；回滚时反向操作，
+      // 两个账户都要联动，否则只改一边会凭空多出/少掉资金
+      await _adjustAccountBalance(transaction.account, transaction.amount);
+      await _adjustAccountBalance(transaction.account2, -transaction.amount);
       return;
     }
-    if (transaction.isIncome) {
-      account.currentBalance -= transaction.amount;
-    } else {
-      account.currentBalance += transaction.amount;
-    }
-    await AccountService.updateAccount(account);
+    await _adjustAccountBalance(
+      transaction.account,
+      transaction.isIncome ? -transaction.amount : transaction.amount,
+    );
   }
 
-  // 重新应用交易对账户余额的影响：收入加回、支出扣回
+  // 重新应用交易对账户余额的影响：收入加回、支出扣回；转账则双向应用
   static Future<void> _applyBalance(Transaction transaction) async {
-    final account = AccountService.getAccountByName(transaction.account);
-    if (account == null) {
-      debugPrint('[RecycleBin] 恢复余额跳过: 账户不存在 "${transaction.account}", '
-          'transactionId=${transaction.id}');
+    if (transaction.isTransfer) {
+      await _adjustAccountBalance(transaction.account, -transaction.amount);
+      await _adjustAccountBalance(transaction.account2, transaction.amount);
       return;
     }
-    if (transaction.isIncome) {
-      account.currentBalance += transaction.amount;
-    } else {
-      account.currentBalance -= transaction.amount;
+    await _adjustAccountBalance(
+      transaction.account,
+      transaction.isIncome ? transaction.amount : -transaction.amount,
+    );
+  }
+
+  /// 按账户名调整余额（找不到账户时跳过并记录日志）
+  ///
+  /// @param accountName 账户名称
+  /// @param delta 余额变化量（正数增加、负数减少）
+  /// @return Future 完成持久化
+  static Future<void> _adjustAccountBalance(
+      String? accountName, Decimal delta) async {
+    if (accountName == null || accountName.isEmpty) return;
+    final account = AccountService.getAccountByName(accountName);
+    if (account == null) {
+      // WHY: 账户可能已删除或改名，交易仍正常进回收站，余额跳过联动
+      debugPrint('[RecycleBin] 余额联动跳过: 账户不存在 "$accountName"');
+      return;
     }
+    account.currentBalance += delta;
     await AccountService.updateAccount(account);
   }
 

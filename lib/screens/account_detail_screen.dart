@@ -42,18 +42,26 @@ class AccountDetailScreen extends StatelessWidget {
         valueListenable: DatabaseService.transactions.listenable(),
         builder: (context, Box<Transaction> box, _) {
           // 获取该账户的所有交易（排除软删除账单）
+          // WHY: 转账记录 account=转出方、account2=转入方，转出与转入两个账户
+          // 的详情页都需要展示这笔转账，因此双边都要命中
           final accountTransactions = box.values
-              .where((t) => t.account == account.name && !t.isDeleted)
+              .where((t) =>
+                  (t.account == account.name || t.account2 == account.name) &&
+                  !t.isDeleted)
               .toList()
             ..sort((a, b) => b.date.compareTo(a.date));
 
+          // WHY: 转账是账户间资金搬移，既不是收入也不是支出，不计入收支统计
+          final statsTransactions =
+              accountTransactions.where((t) => !t.isTransfer).toList();
+
           // 计算统计数据
           final totalIncome =
-              StatsService.calculateTotal(accountTransactions, true);
+              StatsService.calculateTotal(statsTransactions, true);
           final totalExpense =
-              StatsService.calculateTotal(accountTransactions, false);
+              StatsService.calculateTotal(statsTransactions, false);
           final monthTransactions =
-              StatsService.getMonthTransactions(accountTransactions);
+              StatsService.getMonthTransactions(statsTransactions);
           final monthIncome =
               StatsService.calculateTotal(monthTransactions, true);
           final monthExpense =
@@ -381,6 +389,22 @@ class AccountDetailScreen extends StatelessWidget {
 
   /// 构建交易卡片
   Widget _buildTransactionCard(BuildContext context, Transaction transaction) {
+    final isTransfer = transaction.isTransfer;
+    // WHY: 转入本账户（account2 == 本账户名）金额记为正，转出记为负；
+    // 普通收支仍按 isIncome 判断
+    final isIncoming = isTransfer
+        ? transaction.account2 == account.name
+        : transaction.isIncome;
+    final accentColor = isTransfer
+        ? AppTheme.getPrimaryColor(context)
+        : (isIncoming ? AppTheme.successColor : AppTheme.errorColor);
+    final iconData = isTransfer
+        ? Icons.swap_horiz_rounded
+        : (isIncoming ? Icons.trending_up_rounded : Icons.trending_down_rounded);
+    final subtitle = isTransfer
+        ? '${transaction.account} → ${transaction.account2}'
+        : transaction.account;
+
     return Container(
       decoration: BoxDecoration(
         color: AppTheme.getCardColor(context),
@@ -395,18 +419,12 @@ class AccountDetailScreen extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: transaction.isIncome
-                    ? AppTheme.successColor.withValues(alpha: 0.12)
-                    : AppTheme.errorColor.withValues(alpha: 0.12),
+                color: accentColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
               ),
               child: Icon(
-                transaction.isIncome
-                    ? Icons.trending_up_rounded
-                    : Icons.trending_down_rounded,
-                color: transaction.isIncome
-                    ? AppTheme.successColor
-                    : AppTheme.errorColor,
+                iconData,
+                color: accentColor,
                 size: 22,
               ),
             ),
@@ -417,7 +435,7 @@ class AccountDetailScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    transaction.category,
+                    isTransfer ? '转账' : transaction.category,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w600,
                           color: Theme.of(context).colorScheme.onSurface,
@@ -427,7 +445,7 @@ class AccountDetailScreen extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        transaction.account,
+                        subtitle,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: AppTheme.neutral500,
                             ),
@@ -458,13 +476,11 @@ class AccountDetailScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${transaction.isIncome ? '+' : '-'}¥${transaction.amount.toStringAsFixed(2)}',
+                  '${isIncoming ? '+' : '-'}¥${transaction.amount.toStringAsFixed(2)}',
                   style: TextStyle(
                     fontSize: AppTheme.textBodyLarge,
                     fontWeight: FontWeight.w700,
-                    color: transaction.isIncome
-                        ? AppTheme.successColor
-                        : AppTheme.errorColor,
+                    color: accentColor,
                   ),
                 ),
                 const SizedBox(height: AppTheme.spaceXSmall),

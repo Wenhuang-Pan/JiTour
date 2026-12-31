@@ -52,12 +52,12 @@ class ExportService {
     buffer.writeln('='.padRight(50, '='));
     buffer.writeln();
 
-    // 分组统计
+    // 分组统计（转账不计入收支）
     final income = transactions
-        .where((t) => t.isIncome)
+        .where((t) => t.isIncome && !t.isTransfer)
         .fold(Decimal.zero, (sum, t) => sum + t.amount);
     final expense = transactions
-        .where((t) => !t.isIncome)
+        .where((t) => !t.isIncome && !t.isTransfer)
         .fold(Decimal.zero, (sum, t) => sum + t.amount);
 
     buffer.writeln('【收支概况】');

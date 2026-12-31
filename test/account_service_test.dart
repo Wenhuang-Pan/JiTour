@@ -295,6 +295,74 @@ void main() {
         expect(toAccount.currentBalance, Decimal.parse('800.0'));
       });
 
+      test('转账会生成转账交易记录（account/account2 正确）', () async {
+        await DatabaseService.transactions.clear();
+        final fromAccount = await AccountService.createAccount(
+          name: '转出账户',
+          iconName: '现金',
+          colorValue: 0xFFFFB020,
+          initialBalance: Decimal.parse('1000.0'),
+        );
+        final toAccount = await AccountService.createAccount(
+          name: '转入账户',
+          iconName: '银行卡',
+          colorValue: 0xFF2979FF,
+          initialBalance: Decimal.parse('500.0'),
+        );
+
+        await AccountService.transfer(
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount.id,
+          amount: Decimal.parse('300.0'),
+          note: '转入资金账户',
+        );
+
+        final txs = DatabaseService.transactions.values.toList();
+        expect(txs.length, 1);
+        final tx = txs.first;
+        expect(tx.isTransfer, isTrue);
+        expect(tx.category, '转账');
+        expect(tx.account, '转出账户');
+        expect(tx.account2, '转入账户');
+        expect(tx.amount, Decimal.parse('300.0'));
+        expect(tx.note, '转入资金账户');
+        expect(tx.isIncome, isFalse);
+      });
+
+      test('软删除/恢复转账交易双向回滚余额', () async {
+        await DatabaseService.transactions.clear();
+        final fromAccount = await AccountService.createAccount(
+          name: '转出账户',
+          iconName: '现金',
+          colorValue: 0xFFFFB020,
+          initialBalance: Decimal.parse('1000.0'),
+        );
+        final toAccount = await AccountService.createAccount(
+          name: '转入账户',
+          iconName: '银行卡',
+          colorValue: 0xFF2979FF,
+          initialBalance: Decimal.parse('500.0'),
+        );
+        await AccountService.transfer(
+          fromAccountId: fromAccount.id,
+          toAccountId: toAccount.id,
+          amount: Decimal.parse('300.0'),
+        );
+        final tx = DatabaseService.transactions.values.first;
+
+        await DatabaseService.softDeleteTransaction(tx.id);
+        expect(AccountService.getAccountById(fromAccount.id)!.currentBalance,
+            Decimal.parse('1000.0'));
+        expect(AccountService.getAccountById(toAccount.id)!.currentBalance,
+            Decimal.parse('500.0'));
+
+        await DatabaseService.restoreTransaction(tx.id);
+        expect(AccountService.getAccountById(fromAccount.id)!.currentBalance,
+            Decimal.parse('700.0'));
+        expect(AccountService.getAccountById(toAccount.id)!.currentBalance,
+            Decimal.parse('800.0'));
+      });
+
       test('转账金额必须大于0', () async {
         final fromAccount = await AccountService.createAccount(
           name: '转出账户',

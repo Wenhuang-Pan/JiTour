@@ -102,16 +102,20 @@ class StatsService {
   }
 
   /// 计算总收入或总支出
+  ///
+  /// WHY: 转账是账户间资金搬移，既不是收入也不是支出，统一排除
   static Decimal calculateTotal(List<Transaction> transactions, bool isIncome) {
     return transactions
-        .where((t) => t.isIncome == isIncome)
+        .where((t) => t.isIncome == isIncome && !t.isTransfer)
         .fold(Decimal.zero, (sum, t) => sum + t.amount);
   }
 
   /// 计算分类统计
   static Map<String, Decimal> calculateCategoryStats(
       List<Transaction> transactions, bool isIncome) {
-    final filtered = transactions.where((t) => t.isIncome == isIncome).toList();
+    final filtered = transactions
+        .where((t) => t.isIncome == isIncome && !t.isTransfer)
+        .toList();
     final stats = <String, Decimal>{};
     for (final t in filtered) {
       stats[t.category] = (stats[t.category] ?? Decimal.zero) + t.amount;
@@ -137,7 +141,7 @@ class StatsService {
     final counts = <String, int>{};
 
     for (final t in transactions) {
-      if (t.isIncome != isIncome) continue;
+      if (t.isIncome != isIncome || t.isTransfer) continue;
       for (final tagId in t.tagIds) {
         // WHY: 物理删除的标签不可解析，跳过聚合防止金额"消失"进分母
         if (TagService.getTagById(tagId) == null) continue;
@@ -168,8 +172,10 @@ class StatsService {
       final monthKey = DateFormat('yyyy-MM').format(month);
 
       final monthTransactions = allTransactions
-          .where(
-              (t) => t.date.year == month.year && t.date.month == month.month)
+          .where((t) =>
+              t.date.year == month.year &&
+              t.date.month == month.month &&
+              !t.isTransfer)
           .toList();
 
       trend[monthKey] = {
@@ -211,7 +217,7 @@ class StatsService {
       result[m] = {'income': Decimal.zero, 'expense': Decimal.zero};
     }
     for (final t in allTransactions) {
-      if (t.date.year != year) continue;
+      if (t.date.year != year || t.isTransfer) continue;
       final bucket = result[t.date.month]!;
       if (t.isIncome) {
         bucket['income'] = bucket['income']! + t.amount;
@@ -474,7 +480,9 @@ class StatsService {
   /// @return 排序后的账户统计 Map
   static Map<String, Decimal> getTopAccountsByAmount(
       List<Transaction> transactions, int n, bool isIncome) {
-    final filtered = transactions.where((t) => t.isIncome == isIncome).toList();
+    final filtered = transactions
+        .where((t) => t.isIncome == isIncome && !t.isTransfer)
+        .toList();
     final stats = <String, Decimal>{};
     for (final t in filtered) {
       stats[t.account] = (stats[t.account] ?? Decimal.zero) + t.amount;
@@ -491,7 +499,9 @@ class StatsService {
   /// @return 排序后的分类统计 Map（value 为交易笔数）
   static Map<String, int> getTopCategoriesByCount(
       List<Transaction> transactions, int n, bool isIncome) {
-    final filtered = transactions.where((t) => t.isIncome == isIncome).toList();
+    final filtered = transactions
+        .where((t) => t.isIncome == isIncome && !t.isTransfer)
+        .toList();
     final stats = <String, int>{};
     for (final t in filtered) {
       stats[t.category] = (stats[t.category] ?? 0) + 1;
@@ -507,7 +517,7 @@ class StatsService {
   /// @return 排序后的商家统计 Map
   static Map<String, Decimal> getTopMerchants(
       List<Transaction> transactions, int n) {
-    final expenseTransactions = transactions.where((t) => !t.isIncome).toList();
+    final expenseTransactions = transactions.where((t) => !t.isIncome && !t.isTransfer).toList();
     final stats = <String, Decimal>{};
     for (final t in expenseTransactions) {
       if (t.note != null && t.note!.isNotEmpty) {

@@ -158,7 +158,7 @@ class AiAnalysisService {
     // WHY: 计算最大单笔支出与日均支出
     Decimal maxExpense = Decimal.zero;
     for (final t in transactions) {
-      if (!t.isIncome && t.amount > maxExpense) {
+      if (!t.isIncome && !t.isTransfer && t.amount > maxExpense) {
         maxExpense = t.amount;
       }
     }

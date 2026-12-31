@@ -139,10 +139,12 @@ class FilterService {
       for (final tag in TagService.getAllTags()) tag.id: tag.name,
     };
 
-    // 按收支类型筛选
+    // 按收支类型筛选（转账既非收入也非支出，不命中任何类型筛选项）
     if (conditions.isIncome != null) {
-      filtered =
-          filtered.where((t) => t.isIncome == conditions.isIncome).toList();
+      filtered = filtered
+          .where((t) =>
+              t.isIncome == conditions.isIncome && !t.isTransfer)
+          .toList();
     }
 
     // 按分类筛选
@@ -152,9 +154,13 @@ class FilterService {
     }
 
     // 按账户筛选
+    // WHY: 转账记录 account=转出账户、account2=转入账户，两边都算关联该账户
     if (conditions.account != null && conditions.account!.isNotEmpty) {
-      filtered =
-          filtered.where((t) => t.account == conditions.account).toList();
+      filtered = filtered
+          .where((t) =>
+              t.account == conditions.account ||
+              t.account2 == conditions.account)
+          .toList();
     }
 
     // 按日期范围筛选

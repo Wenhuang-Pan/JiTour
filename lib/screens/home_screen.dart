@@ -722,8 +722,9 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                 .where(
                     (t) => t.date.year == now.year && t.date.month == now.month)
                 .toList();
+            // WHY: 转账是账户间资金搬移，不计入月度支出与预算消耗
             final monthExpense = monthTransactions
-                .where((t) => !t.isIncome)
+                .where((t) => !t.isIncome && !t.isTransfer)
                 .fold(Decimal.zero, (sum, t) => sum + t.amount);
             final monthBudgets =
                 DatabaseService.getBudgetsForMonth(now.year, now.month);
@@ -789,12 +790,13 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                           final dayKey = DateTime(transaction.date.year,
                               transaction.date.month, transaction.date.day);
                           final dayTx = groupedTransactions[dayKey] ?? [];
+                          // WHY: 转账不计入当日收支汇总
                           dayIncome = dayTx
-                              .where((t) => t.isIncome)
+                              .where((t) => t.isIncome && !t.isTransfer)
                               .fold<Decimal>(
                                   Decimal.zero, (sum, t) => sum + t.amount);
                           dayExpense = dayTx
-                              .where((t) => !t.isIncome)
+                              .where((t) => !t.isIncome && !t.isTransfer)
                               .fold<Decimal>(
                                   Decimal.zero, (sum, t) => sum + t.amount);
                         }
@@ -1498,16 +1500,26 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   }
 
   Widget _buildTransactionCard(BuildContext context, Transaction transaction) {
-    final categoryColor = _getCategoryColor(transaction.category);
+    final isTransfer = transaction.isTransfer;
+    final categoryColor = isTransfer
+        ? AppTheme.getPrimaryColor(context)
+        : _getCategoryColor(transaction.category);
     // WHY: 当存在优惠时，金额下方追加"优惠 ¥X.XX"小字，使用成功色标注
-    final hasCoupon =
-        !transaction.isIncome && transaction.coupon > Decimal.zero;
+    final hasCoupon = !isTransfer &&
+        !transaction.isIncome &&
+        transaction.coupon > Decimal.zero;
     return Container(
       margin: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
+            // WHY: 转账记录没有普通收支分类，进入编辑页会被误改成收支并破坏余额；
+            // 暂不支持在此编辑（删除可在长按菜单进行，会双向回滚余额）
+            if (isTransfer) {
+              AppSnack.info(context, '转账记录暂不支持编辑');
+              return;
+            }
             // WHY: 单击进入编辑页面，便于修改分类、金额、优惠等
             Navigator.push(
               context,
@@ -1535,7 +1547,9 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                     borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   ),
                   child: Icon(
-                    _getCategoryIcon(transaction.category),
+                    isTransfer
+                        ? Icons.swap_horiz_rounded
+                        : _getCategoryIcon(transaction.category),
                     color: categoryColor,
                     size: 18,
                   ),
@@ -1546,7 +1560,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        transaction.category,
+                        isTransfer ? '转账' : transaction.category,
                         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                               fontWeight: FontWeight.w600,
                               color: Theme.of(context).colorScheme.onSurface,
@@ -1556,7 +1570,9 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                       Row(
                         children: [
                           Text(
-                            transaction.account,
+                            isTransfer
+                                ? '${transaction.account} → ${transaction.account2}'
+                                : transaction.account,
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(
                                       color: AppTheme.neutral400,
@@ -1599,15 +1615,21 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${transaction.isIncome ? '+' : '-'}¥${transaction.amount.toStringAsFixed(2)}',
+                      isTransfer
+                          ? '¥${transaction.amount.toStringAsFixed(2)}'
+                          : '${transaction.isIncome ? '+' : '-'}¥${transaction.amount.toStringAsFixed(2)}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: transaction.isIncome
-                                ? AppTheme.successColor
-                                // WHY: 支出金额用 onSurface 主题自适应色，
-                                // 浅色模式近黑、深色模式近白；
-                                // 硬编码 neutral900 在夜间模式黑底上不可见
-                                : Theme.of(context).colorScheme.onSurface,
+                            color: isTransfer
+                                ? AppTheme.getPrimaryColor(context)
+                                : transaction.isIncome
+                                    ? AppTheme.successColor
+                                    // WHY: 支出金额用 onSurface 主题自适应色，
+                                    // 浅色模式近黑、深色模式近白；
+                                    // 硬编码 neutral900 在夜间模式黑底上不可见
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurface,
                             letterSpacing: -0.3,
                           ),
                     ),

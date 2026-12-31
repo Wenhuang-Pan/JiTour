@@ -97,6 +97,12 @@ class Transaction extends HiveObject {
   // 是否已删除
   bool get isDeleted => deletedAt != null;
 
+  /// 是否为账户间转账记录
+  ///
+  /// WHY: 转账记录以 account=转出账户、account2=转入账户（非空）标记；
+  /// 统计口径（收入/支出/预算）需排除转账，避免资金搬家被误算成收支。
+  bool get isTransfer => account2 != null && account2!.isNotEmpty;
+
   // 获取标签ID列表
   List<String> get tagIds {
     if (tags == null || tags!.isEmpty) return [];
