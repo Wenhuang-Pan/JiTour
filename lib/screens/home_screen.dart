@@ -689,9 +689,12 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
         child: ValueListenableBuilder(
           valueListenable: DatabaseService.transactions.listenable(),
           builder: (context, Box<Transaction> box, _) {
-            // WHY: 统一在数据源排除软删除账单，列表与月度预算支出均不再计入
-            final allTransactions =
-                box.values.where((t) => !t.isDeleted).toList();
+            // WHY: 统一在数据源排除软删除账单与转账记录：
+            // 转账只在账户详情中展示/编辑，不进入首页账单列表（用户要求），
+            // 也不计入月度预算支出
+            final allTransactions = box.values
+                .where((t) => !t.isDeleted && !t.isTransfer)
+                .toList();
 
             // 应用筛选条件
             final transactions = FilterService.filterTransactions(
