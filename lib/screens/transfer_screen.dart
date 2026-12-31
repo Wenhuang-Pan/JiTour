@@ -429,7 +429,11 @@ class _TransferScreenState extends State<TransferScreen> {
       items: availableAccounts.map((account) {
         return DropdownMenuItem(
           value: account,
+          // WHY: DropdownMenuItem 在菜单测量时宽度约束无界，Row 内不能用 Spacer/Expanded，
+          // 否则抛 "RenderFlex children have non-zero flex but incoming width constraints are unbounded"
+          // 导致转账页整页空白（Web/桌面端实测）
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 width: 32,
@@ -446,7 +450,7 @@ class _TransferScreenState extends State<TransferScreen> {
               ),
               const SizedBox(width: AppTheme.spaceSmall),
               Text(account.name),
-              const Spacer(),
+              const SizedBox(width: AppTheme.spaceMedium),
               Text(
                 '¥${account.currentBalance.toStringAsFixed(2)}',
                 style: const TextStyle(
