@@ -4,7 +4,6 @@ import 'package:decimal/decimal.dart';
 import '../theme/app_theme.dart';
 import '../models/account.dart';
 import '../models/transaction.dart';
-import '../services/account_service.dart';
 import '../services/database_service.dart';
 import '../services/stats_service.dart';
 import '../utils/app_snack.dart';
@@ -27,17 +26,17 @@ class AccountDetailScreen extends StatelessWidget {
         title: const Text('账户详情'),
         elevation: 0,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_rounded),
-            tooltip: '添加交易',
+          // WHY: 资产/账户详情只提供转账入口（用户要求不需要「记一笔」），
+          // 默认带入当前账户作为转出账户，用户可在转账页切换
+          TextButton.icon(
+            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+            label: const Text('转账'),
             onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => AddTransactionScreen(
-                    // WHY: 带入当前账户作为默认账户，新增记录直接落入本资产
-                    initialAccount:
-                        AccountService.getAccountById(account.id) ?? account,
+                  builder: (_) => TransferScreen(
+                    initialFromAccountName: account.name,
                   ),
                 ),
               );
@@ -332,26 +331,7 @@ class AccountDetailScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: _buildSectionTitle(context, '交易记录', '该账户所有交易'),
-            ),
-            TextButton.icon(
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => AddTransactionScreen(
-                    initialAccount:
-                        AccountService.getAccountById(account.id) ?? account,
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('记一笔'),
-            ),
-          ],
-        ),
+        _buildSectionTitle(context, '交易记录', '该账户所有交易'),
         const SizedBox(height: AppTheme.spaceMedium),
         if (transactions.isEmpty)
           _buildEmptyState(context)
@@ -640,14 +620,13 @@ class AccountDetailScreen extends StatelessWidget {
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => AddTransactionScreen(
-                    initialAccount:
-                        AccountService.getAccountById(account.id) ?? account,
+                  builder: (_) => TransferScreen(
+                    initialFromAccountName: account.name,
                   ),
                 ),
               ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('添加交易'),
+              icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+              label: const Text('转账'),
             ),
           ],
         ),

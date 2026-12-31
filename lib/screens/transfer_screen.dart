@@ -12,7 +12,14 @@ class TransferScreen extends StatefulWidget {
   /// 编辑模式时传入的待编辑转账交易，新增模式为 null
   final Transaction? editingTransaction;
 
-  const TransferScreen({super.key, this.editingTransaction});
+  /// 新增模式下的默认转出账户名（从账户详情页进入时带入当前账户）
+  final String? initialFromAccountName;
+
+  const TransferScreen({
+    super.key,
+    this.editingTransaction,
+    this.initialFromAccountName,
+  });
 
   @override
   State<TransferScreen> createState() => _TransferScreenState();
@@ -43,6 +50,12 @@ class _TransferScreenState extends State<TransferScreen> {
       _toAccount = (toName == null || toName.isEmpty)
           ? null
           : active.where((a) => a.name == toName).firstOrNull;
+    } else if (widget.initialFromAccountName != null) {
+      // WHY: 从资产详情页发起转账时默认选中当前账户为转出账户，用户仍可切换
+      final active = AccountService.getActiveAccounts();
+      _fromAccount = active
+          .where((a) => a.name == widget.initialFromAccountName)
+          .firstOrNull;
     }
   }
 
